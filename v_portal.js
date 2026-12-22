@@ -20,6 +20,27 @@
     } catch (e) { return file; }
   }
 
+  /* ---------- Foto de portada de la plaza ----------
+     Se guarda reducida (máx. 1600 px, JPEG) dentro del propio proyecto, así la ven los inversionistas sin pasos extra.
+     Es la foto de la fachada: no es información privada. */
+  async function coverData(file) {
+    const bmp = await createImageBitmap(file);
+    for (const [max, q] of [[1600, 0.82], [1280, 0.78], [1024, 0.72]]) {
+      const k = Math.min(1, max / Math.max(bmp.width, bmp.height)); const cv = document.createElement('canvas');
+      cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k); cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+      const url = cv.toDataURL('image/jpeg', q); if (url.length < 700000 || max === 1024) return url;
+    }
+  }
+  U.act('projPhoto', (el) => { U.requireOperate(); const p = Store.get('projects', el.dataset.id);
+    U.form({ title: `Foto de ${p.name}`, intro: `<p class="small mut">Es la foto que ven los inversionistas en su portafolio y arriba de la ficha de la plaza. Usa una foto horizontal de la fachada.</p>${p.cover ? `<div style="border-radius:12px;overflow:hidden;aspect-ratio:16/9;margin:10px 0">${U.propArt(p)}</div>` : ''}`,
+      fields: [{ id: 'file', label: p.cover ? 'Cambiar por otra foto' : 'Foto', type: 'file', full: true }, ...(p.cover ? [{ id: 'remove', label: '¿Quitar la foto actual?', type: 'select', options: [['', 'No'], ['1', 'Sí, quitarla']], full: true }] : [])],
+      submit: 'Guardar',
+      onSubmit: async (v) => { const f = document.getElementById('f_file').files[0];
+        if (v.remove && !f) { delete p.cover; await Store.put('projects', p); await U.log('Quitó la foto de la plaza', p.name); U.toast('Foto quitada'); return; }
+        if (!f) throw new Error('Elige una foto');
+        p.cover = await coverData(f); await Store.put('projects', p); await U.log('Cambió la foto de la plaza', p.name); U.toast('Foto guardada'); } });
+    setTimeout(() => { const f = document.getElementById('f_file'); if (f) f.accept = 'image/*'; }, 0); });
+
   /* ---------- La plaza en números (totales, sin datos de otros inversionistas) ---------- */
   const statsCache = {};
   function localStats(pid) {

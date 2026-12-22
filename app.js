@@ -190,6 +190,8 @@
   U.bars = (rows) => `<div style="display:grid;gap:10px">${rows.map((r) => `<div><div class="row small"><span>${esc(r.label)}</span><span class="sp"></span><b>${r.valueHtml}</b></div><div class="bar mt" style="margin-top:4px"><i style="width:${Math.max(0, Math.min(100, r.pct)).toFixed(1)}%;${r.color ? 'background:' + r.color : ''}"></i></div></div>`).join('')}</div>`;
   /* Ilustración del inmueble (sin fotografías aún: se generan por tipo de propiedad) */
   U.propArt = (p) => {
+    // Foto real de la plaza (la sube un director en Proyectos → Foto de la plaza); si no hay, el dibujo genérico.
+    if (p && p.cover) return `<img class="cover" src="${U.esc(p.cover)}" alt="Foto de ${U.esc(p.name || 'la plaza')}">`;
     const hues = [['#1A293E', '#2B4466', '#B6824B'], ['#202524', '#3A4442', '#C99A63'], ['#283C57', '#3F5A7E', '#D2A877']][(p.hue || 0) % 3];
     const auto = /automotriz/i.test(p.type);
     return `<svg viewBox="0 0 400 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="400" height="150" fill="${hues[0]}"/><circle cx="330" cy="38" r="20" fill="${hues[2]}" opacity=".85"/>
@@ -298,7 +300,7 @@
     const roles = U.me().roles || ['direccion'];
     if (!roles.includes(st.role)) st.role = roles[0];
     $('#roleSel').innerHTML = roles.map((r) => `<option value="${r}" ${r === st.role ? 'selected' : ''}>${esc(ROLE_LABEL[r] || r)}</option>`).join('');
-    { const s = Store.get('settings', 'general'); $('#demoBar').style.display = s && s.demo === false ? 'none' : ''; }
+    { const s = Store.get('settings', 'general'); $('#demoBar').style.display = s && s.demo === true ? '' : 'none'; }
     { const inv = U.currentInvestor && U.currentInvestor(); const n = inv && U.unread ? U.unread() : 0; const b = $('#bellBtn'); if (b) { b.style.display = st.role === 'inversionista' || (U.realUser() && U.me().investorId) ? '' : 'none'; b.querySelector('i').textContent = n > 9 ? '9+' : n; b.querySelector('i').style.display = n ? '' : 'none'; } }
     $('#meBtn').textContent = (U.me().name || 'U').split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
     document.body.classList.toggle('hide', st.hide);

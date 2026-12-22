@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="MY CAPITAL">
 <meta name="robots" content="noindex,nofollow">
-<script>(function(){var V='202612212100';try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():V}).then(function(t){t=(t||'').trim();if(t&&t!==V&&sessionStorage.getItem('mc-upd')!==t){sessionStorage.setItem('mc-upd',t);location.replace(location.pathname+'?u='+t+location.hash)}}).catch(function(){})}catch(e){}})();</script>
+<script>(function(){var V='202612212240';try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():V}).then(function(t){t=(t||'').trim();if(t&&t!==V&&sessionStorage.getItem('mc-upd')!==t){sessionStorage.setItem('mc-upd',t);location.replace(location.pathname+'?u='+t+location.hash)}}).catch(function(){})}catch(e){}})();</script>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -113,6 +113,7 @@ td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}td.n,th.n
 .bar{height:8px;background:var(--soft);border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:var(--gold)}
 .bellbtn{position:relative}.bellbtn i{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;border-radius:9px;background:var(--bad);color:#fff;font:700 11px/18px var(--sans);font-style:normal;text-align:center;padding:0 4px}
 @media(max-width:600px){.kcompact{grid-template-columns:1fr 1fr!important;gap:8px}.kcompact .kpi{padding:12px}.kcompact .kpi .v{font-size:18px}.kcompact .kpi .s{font-size:11px}}
+.cover{width:100%;height:100%;object-fit:cover;display:block}
 .upd{padding:14px 0;border-bottom:1px solid var(--line)}.upd:last-child{border:0}.upd p{margin:8px 0 0;line-height:1.5}
 .phs{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-top:10px}.phs.strip{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin:12px 0 0}
 .phlink{display:block;border-radius:10px;overflow:hidden;background:var(--soft);aspect-ratio:4/3}.ph{width:100%;height:100%;object-fit:cover;display:block}
@@ -200,7 +201,7 @@ body.auth .side,body.auth .top,body.auth .demo,body.auth .mtab{display:none!impo
       <button class="btn iconbtn bellbtn" id="bellBtn" data-go="avisos" aria-label="Avisos" title="Avisos" style="display:none"><svg class="ico" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/></svg><i></i></button>
       <button class="avatar" id="meBtn" data-act="meSheet" aria-label="Tu sesión y preferencias"></button>
     </div>
-    <div class="demo" id="demoBar">Entorno de demostración<span class="dlong"> · todos los proyectos, inversionistas, contratos e importes son ficticios y están separados de producción</span><span class="dshort"> · datos ficticios</span></div>
+    <div class="demo" id="demoBar" style="display:none">Entorno de demostración<span class="dlong"> · todos los proyectos, inversionistas, contratos e importes son ficticios y están separados de producción</span><span class="dshort"> · datos ficticios</span></div>
     <main class="content" id="view"><div class="loading">Cargando MY CAPITAL…</div></main>
   </div>
 </div>
@@ -208,16 +209,16 @@ body.auth .side,body.auth .top,body.auth .demo,body.auth .mtab{display:none!impo
 <div class="modal" id="modal" role="dialog" aria-modal="true"><div class="box" id="modalBox"></div></div>
 <div class="toast" id="toast" role="status"></div>
 <script src="vendor/supabase.js"></script>
-<script src="config.js?v=202612212100"></script>
-<script src="backend.js?v=202612212100"></script>
-<script src="engine.js?v=202612212100"></script>
-<script src="suite.js?v=202612212100"></script>
-<script src="seed.js?v=202612212100"></script>
-<script src="data.js?v=202612212100"></script>
-<script src="app.js?v=202612212100"></script>
-<script src="v_inv.js?v=202612212100"></script>
-<script src="v_admin.js?v=202612212100"></script>
-<script src="v_exec.js?v=202612212100"></script>
-<script src="v_portal.js?v=202612212100"></script>
+<script src="config.js?v=202612212240"></script>
+<script src="backend.js?v=202612212240"></script>
+<script src="engine.js?v=202612212240"></script>
+<script src="suite.js?v=202612212240"></script>
+<script src="seed.js?v=202612212240"></script>
+<script src="data.js?v=202612212240"></script>
+<script src="app.js?v=202612212240"></script>
+<script src="v_inv.js?v=202612212240"></script>
+<script src="v_admin.js?v=202612212240"></script>
+<script src="v_exec.js?v=202612212240"></script>
+<script src="v_portal.js?v=202612212240"></script>
 </body>
 </html>

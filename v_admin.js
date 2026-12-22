@@ -105,7 +105,7 @@
   function projAdmin(id) {
     const p = Store.get('projects', id); if (!p) return '<div class="card empty">No encontrado</div>';
     const T = [['resumen', 'Resumen'], ['cap', 'Participaciones'], ['aport', 'Aportaciones'], ['rent', 'Rent roll'], ['gastos', 'Gastos y presupuesto'], ['avances', 'Avances'], ['val', 'Avalúos']];
-    const head = `<div class="row mb"><button class="btn sm ghost" data-go="proyectos">← Proyectos</button><span class="sp"></span><button class="btn sm" data-go="proyecto" data-p="${esc(id)}">Vista del inversionista</button><button class="btn sm" data-act="editProj" data-id="${esc(id)}">Editar</button></div>
+    const head = `<div class="row mb"><button class="btn sm ghost" data-go="proyectos">← Proyectos</button><span class="sp"></span><button class="btn sm gold" data-act="projPhoto" data-id="${esc(id)}">Foto de la plaza</button><button class="btn sm" data-go="proyecto" data-p="${esc(id)}">Vista del inversionista</button><button class="btn sm" data-act="editProj" data-id="${esc(id)}">Editar</button></div>
       <div class="tabs">${T.map(([k, l]) => `<button data-act="ptab" data-k="${k}" class="${ptab === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
     const ct = MC.capTable(p, Store.all('holdings'));
     if (ptab === 'resumen') {
