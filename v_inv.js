@@ -1,0 +1,361 @@
+/* MY CAPITAL — Portal del inversionista */
+(function () {
+  'use strict';
+  const { esc, fmt, pct, fdate, fper, tag, K, st } = U;
+  const deny = () => '<div class="card empty"><h2 style="font-family:var(--serif)">Acceso denegado</h2><p>Esta información pertenece a otro titular.</p></div>';
+  const noInv = () => `<div class="card empty">Este usuario no tiene un expediente de inversionista vinculado.</div>`;
+  const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches'; };
+
+  /* ---------- Inicio ---------- */
+  const RANGES = [['1M', 1], ['3M', 3], ['6M', 6], ['1A', 12], ['3A', 36], ['5A', 60], ['Todo', 0]];
+  let range = 0, metric = 'value';
+  U.view('inicio', {
+    title: 'Inicio',
+    render() {
+      const id = U.currentInvestor(); if (!id) return noInv(); if (!U.canSeeInvestor(id)) return deny();
+      const iv = Store.get('investors', id); const s = K.invSummary(id);
+      const first = (iv.name || '').split(' ')[0];
+      return `<div class="row mb">${U.investorPicker()}</div>
+      <section class="hero"><div><div class="hi">${greet()}, ${esc(first)}</div>
+        <div class="mut" style="margin-top:6px">Valor estimado de tu patrimonio en MY CAPITAL</div>
+        <div class="big">${s.valueC == null ? '<span style="font-size:22px">Pendiente de valuación</span>' : fmt(s.valueC)}</div>
+        <div class="mut">${s.pendingValuations ? `${s.pendingValuations} participación(es) pendiente(s) de valuación · ` : ''}Corte al ${fdate(MC.today())}</div>
+        <div class="row mt"><button class="btn gold sm" data-go="portafolio">Ver portafolio</button><button class="btn sm" style="background:#ffffff14;color:#fff;border-color:#ffffff30" data-go="estado">Estado de cuenta</button></div></div>
+        <div class="pills">
+          <div class="pill"><span class="mut small">Rentas recibidas</span><b>${fmt(s.receivedC)}</b></div>
+          <div class="pill"><span class="mut small">Ingreso mensual estimado</span><b>${fmt(s.monthlyEstC)}</b></div>
+          <div class="pill"><span class="mut small">Rendimiento anual por rentas</span><b>${pct(s.annualYieldPct)}</b></div>
+          <div class="pill"><span class="mut small">Capital pendiente de aportar</span><b>${fmt(s.pendingC)}</b></div>
+        </div></section>
+      ${U.novedades(id)}
+      <div class="grid g4 mb">
+        ${U.kpi('Capital comprometido', fmt(s.committedC), `${s.projects} proyecto(s)`)}
+        ${U.kpi('Capital aportado', fmt(s.paidC), s.committedC ? pct((s.paidC / s.committedC) * 100, 0) + ' del compromiso' : '')}
+        ${U.kpi('Plusvalía estimada', s.plusC == null ? fmt(null) : fmt(s.plusC), 'Sobre capital aportado valuado')}
+        ${U.kpi('Rendimiento acumulado', pct(s.totalReturnPct), 'Rentas + plusvalía / aportado')}
+        ${U.kpi('Última distribución', s.lastReceived ? fmt(s.lastReceived.amountC) : '—', s.lastReceived ? fdate(s.lastReceived.date) + ' · ' + esc(U.projName(s.lastReceived.projectId)) : '')}
+        ${U.kpi('Próxima distribución prevista', s.monthlyEstC ? fmt(s.monthlyEstC) : '—', 'Estimación con el último cierre; no garantizada')}
+        ${U.kpi('Próxima aportación', s.nextContribution ? fmt(s.nextContribution.amountC) : 'Sin pendientes', s.nextContribution ? fdate(s.nextContribution.due) + ' · ' + esc(U.projName(s.nextContribution.projectId)) : '')}
+        ${U.kpi('TIR con fechas', s.irr == null ? '<span class="tag warn">Pendiente</span>' : pct(s.irr), s.irr == null ? 'Requiere valuación de todas tus participaciones' : 'Flujos reales + valor estimado')}
+      </div>
+      ${s.overdueC ? `<div class="pend mb" style="border-color:var(--bad)">Tienes aportaciones vencidas por ${fmt(s.overdueC)}. <a href="#movimientos" data-go="movimientos">Ver detalle</a></div>` : ''}
+      ${s.pendingDistC ? `<div class="pend mb">Distribuciones aprobadas pendientes de recibir: <b>${fmt(s.pendingDistC)}</b></div>` : ''}
+      <div class="card"><h3>Evolución patrimonial <span class="row"><span class="seg" id="metricSeg">${[['value', 'Valor estimado'], ['contributed', 'Capital aportado'], ['rents', 'Rentas acumuladas'], ['plus', 'Plusvalía'], ['total', 'Rendimiento total']].map(([k, l]) => `<button data-act="metric" data-k="${k}" class="${metric === k ? 'on' : ''}">${l}</button>`).join('')}</span>
+        <span class="seg">${RANGES.map(([l, n]) => `<button data-act="range" data-n="${n}" class="${range === n ? 'on' : ''}">${l}</button>`).join('')}</span></span></h3>
+        <div id="evo">${evo(id)}</div>
+        <p class="small mut">Cada valuación incluye fecha, fuente y metodología (ver detalle de cada proyecto). Proyectos sin avalúo se grafican a costo y se marcan como pendientes de valuación.</p></div>`;
+    },
+  });
+  function evo(id) {
+    let s = K.series(id); if (range) s = s.slice(-range - 1);
+    const lab = (d) => U.fper(d.slice(0, 7));
+    const colors = { value: '#B6824B', contributed: '#606060', rents: '#2F6B4F', plus: '#2D5A8A', total: '#1A293E' };
+    const names = { value: 'Valor estimado', contributed: 'Capital aportado', rents: 'Rentas acumuladas', plus: 'Plusvalía', total: 'Rendimiento total' };
+    const ser = [{ name: names[metric], color: colors[metric], pts: s.map((p) => ({ x: lab(p.date), y: p[metric] })) }];
+    if (metric === 'value') ser.push({ name: 'Capital aportado', color: '#9AA3AF', dash: true, w: 1.5, pts: s.map((p) => ({ x: lab(p.date), y: p.contributed })) });
+    return U.lineChart(ser);
+  }
+  U.act('range', (el) => { range = +el.dataset.n; U.render(); });
+  U.act('metric', (el) => { metric = el.dataset.k; U.render(); });
+
+  /* ---------- Portafolio ---------- */
+  U.view('portafolio', {
+    title: 'Mi portafolio',
+    render() {
+      const id = U.currentInvestor(); if (!id) return noInv(); if (!U.canSeeInvestor(id)) return deny();
+      const byP = {}; K.holdingsOf(id).forEach((h) => (byP[h.projectId] = byP[h.projectId] || []).push(h));
+      const cards = Object.entries(byP).map(([pid, hs]) => {
+        const p = Store.get('projects', pid); const units = MC.sum(hs, (h) => h.units);
+        const invested = MC.sum(hs, (h) => K.hsum(h).paidC); const committed = MC.sum(hs, (h) => h.units * h.pricePerUnitC);
+        const vals = hs.map((h) => K.holdingValue(h)); const value = vals.some((v) => v.valueC == null) ? null : MC.sum(vals, (v) => v.valueC);
+        const rr = K.rentRoll(pid); const lines = K.distsOf(id).filter((l) => l.projectId === pid); const lastP = lines.map((l) => l.period).sort().pop();
+        const monthly = MC.sum(lines.filter((l) => l.period === lastP), (l) => l.netC);
+        const rec12 = MC.sum(K.receivedOf(id).filter((r) => r.projectId === pid && r.date > MC.addMonths(MC.today(), -12)), (r) => r.amountC);
+        return `<article class="pcard" data-go="proyecto" data-p="${esc(pid)}" tabindex="0"><div class="pimg">${U.propArt(p)}</div><div class="b">
+          <div class="row"><b style="font-size:16px">${esc(p.name)}</b><span class="sp"></span>${tag(p.status)}</div><div class="small mut">${esc(p.city)} · ${esc(p.type)}</div>
+          <div class="grid g2 mt small" style="gap:10px">
+            <div><div class="mut">Participación</div><b>${units} pts · ${pct((units / p.totalUnits) * 100, 2)}</b></div>
+            <div><div class="mut">Capital invertido</div><b>${fmt(invested)}</b>${invested < committed ? `<div class="mut">de ${fmt(committed)}</div>` : ''}</div>
+            <div><div class="mut">Valor estimado</div><b>${value == null ? '<span class="tag warn">Pendiente de valuación</span>' : fmt(value)}</b></div>
+            <div><div class="mut">Rendimiento 12m</div><b>${pct(invested ? (rec12 / invested) * 100 : null)}</b></div>
+            <div><div class="mut">Distribución mensual</div><b>${monthly ? fmt(monthly) : '—'}</b></div>
+            <div><div class="mut">Ocupación</div><b>${pct(rr.physicalOcc, 0)}</b></div>
+          </div></div></article>`;
+      });
+      return `<div class="row mb">${U.investorPicker()}</div>${cards.length ? `<div class="grid g3">${cards.join('')}</div>` : '<div class="card empty">Aún no tienes participaciones.</div>'}`;
+    },
+  });
+
+  /* ---------- Detalle de proyecto (vista del inversionista) ---------- */
+  U.view('proyecto', {
+    title: (pid) => U.projName(pid),
+    render(pid) {
+      const p = Store.get('projects', pid); if (!p) return '<div class="card empty">Proyecto no encontrado</div>';
+      const id = U.currentInvestor();
+      const hs = K.holdingsOf(id).filter((h) => h.projectId === pid);
+      if (st.role === 'inversionista' && !hs.length) return deny();
+      const rr = K.rentRoll(pid); const v = K.valuationAt(p);
+      const leases = Store.where('leases', (l) => l.propertyId === pid);
+      const rows = hs.map((h) => ({ h, s: K.hsum(h) }));
+      const lines = K.distsOf(id).filter((l) => l.projectId === pid).sort((a, b) => b.period.localeCompare(a.period));
+      const map = `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=16/${p.lat}/${p.lng}`;
+      return `<div class="row mb"><button class="btn sm ghost" data-go="${U.internal() && st.role !== 'inversionista' ? 'proyectos' : 'portafolio'}">← Volver</button><span class="sp"></span>${U.investorPicker()}</div>
+      <div class="card mb" style="padding:0;overflow:hidden"><div style="height:200px">${U.propArt(p)}</div><div style="padding:18px"><div class="row"><h2 style="font:600 28px var(--serif)">${esc(p.name)}</h2><span class="sp"></span>${tag(p.status)}</div>
+        <p class="mut">${esc(p.desc || '')}</p><div class="row small mut"><span>${esc(p.address)} · ${esc(p.city)}</span><a href="${esc(map)}" target="_blank" rel="noopener">Ver en mapa ↗</a></div>
+        ${U.photoStrip(pid)}</div></div>
+      <div class="grid g4 mb">
+        ${U.kpi('Superficie rentable', `${(p.gla || 0).toLocaleString('es-MX')} m²`, p.land ? `Terreno ${p.land.toLocaleString('es-MX')} m²` : '')}
+        ${U.kpi('Ocupación física', pct(rr.physicalOcc, 1), `${rr.leasedM2.toLocaleString('es-MX')} m² arrendados`)}
+        ${U.kpi('Vigencia promedio ponderada', rr.waltYears.toFixed(1) + ' años', 'Por renta')}
+        ${U.kpi('Última valuación', v ? fmt(v.valueC) : fmt(null), v ? `${fdate(v.date)} · ${esc(v.source)} · ${esc(v.method)}` : 'Sin avalúo registrado')}
+      </div>
+      <div class="grid g2 mb"><div class="card"><h3>Mi participación</h3>${rows.length ? rows.map(({ h, s }) => `<div class="list"><div><span>Compra del ${fdate(h.date)}</span><b>${h.units} pts a ${fmt(h.pricePerUnitC)}</b></div>
+        <div><span>Comprometido</span><b>${fmt(s.committedC)}</b></div><div><span>Aportado</span><b>${fmt(s.paidC)} · ${pct(s.pctPaid, 0)}</b></div><div><span>Pendiente</span><b>${fmt(s.pendingC)}</b></div>
+        ${s.overdueC ? `<div><span>Vencido</span><b style="color:var(--bad)">${fmt(s.overdueC)}</b></div>` : ''}</div>`).join('') : '<p class="mut">Sin participación en este proyecto.</p>'}</div>
+        <div class="card"><h3>Inquilinos <span class="small mut">${leases.length} contrato(s)</span></h3>${U.table([{ h: 'Inquilino', f: (l) => esc(l.tenant) + `<div class="small mut">${esc(l.use)}</div>` }, { h: 'm²', n: 1, f: (l) => l.areaM2.toLocaleString('es-MX') }, { h: 'Vence', f: (l) => fdate(l.end) }], leases)}</div></div>
+      <div class="grid g2"><div class="card"><h3>Calendario de aportaciones</h3>${U.table([{ h: 'Vence', f: (r) => fdate(r.due) }, { h: 'Concepto', f: (r) => esc(r.kind) }, { h: 'Importe', n: 1, f: (r) => fmt(r.amountC) }, { h: 'Estado', f: (r) => tag(r.status) }], rows.flatMap((x) => x.s.rows))}</div>
+        <div class="card"><h3>Historial de distribuciones</h3>${U.table([{ h: 'Periodo', f: (l) => fper(l.period) }, { h: 'Aprobada', n: 1, f: (l) => fmt(l.netC) }, { h: 'Recibida', n: 1, f: (l) => fmt(MC.distPaymentStatus(l).paidC) }, { h: 'Estado', f: (l) => tag(MC.distPaymentStatus(l).status) }], lines.slice(0, 12))}</div></div>
+      <div class="mt">${U.avancesFeed(pid)}${U.plazaNumbers(pid)}${U.expensesForInv(pid)}</div>`;
+    },
+  });
+
+  /* ---------- Movimientos ---------- */
+  let movTab = 'in';
+  U.view('movimientos', {
+    title: 'Movimientos',
+    render() {
+      const id = U.currentInvestor(); if (!id) return noInv(); if (!U.canSeeInvestor(id)) return deny();
+      const pays = Store.where('payments', (p) => p.investorId === id).sort((a, b) => b.date.localeCompare(a.date));
+      const rec = K.distsOf(id).sort((a, b) => b.period.localeCompare(a.period));
+      const allRows = K.holdingsOf(id).flatMap((h) => K.hsum(h).rows.map((r) => ({ ...r, projectId: h.projectId })));
+      const tabs = `<div class="tabs"><button data-act="movtab" data-k="in" class="${movTab === 'in' ? 'on' : ''}">Dinero aportado</button><button data-act="movtab" data-k="out" class="${movTab === 'out' ? 'on' : ''}">Dinero recibido</button><button data-act="movtab" data-k="cal" class="${movTab === 'cal' ? 'on' : ''}">Calendario</button></div>`;
+      let body;
+      if (movTab === 'in') {
+        body = `<div class="row mb"><span class="small mut">Subir un comprobante no significa que el dinero fue recibido: queda "En revisión" hasta que administración concilia.</span><span class="sp"></span><button class="btn pri sm" data-act="uploadProof">Subir comprobante</button></div>` +
+          U.table([{ h: 'Fecha', f: (p) => fdate(p.date) }, { h: 'Proyecto', f: (p) => esc([...new Set(Store.where('allocations', (a) => a.paymentId === p.id).map((a) => { const i = Store.get('installments', a.installmentId); const h = i && Store.get('holdings', i.holdingId); return h ? U.projName(h.projectId) : ''; }))].join(', ') || 'Por aplicar') }, { h: 'Concepto', f: (p) => esc(p.ref || '') + `<div class="small mut">${esc(p.source || '')}</div>` }, { h: 'Importe', n: 1, f: (p) => fmt(p.amountC) }, { h: 'Estado', f: (p) => tag(p.status) }], pays);
+      } else if (movTab === 'out') {
+        body = U.table([{ h: 'Periodo', f: (l) => fper(l.period) }, { h: 'Proyecto', f: (l) => esc(U.projName(l.projectId)) }, { h: 'Derecho', n: 1, f: (l) => pct(l.econPct, 2) }, { h: 'Aprobada', n: 1, f: (l) => fmt(l.netC, 1) }, { h: 'Recibida', n: 1, f: (l) => fmt(MC.distPaymentStatus(l).paidC, 1) }, { h: 'Por recibir', n: 1, f: (l) => fmt(MC.distPaymentStatus(l).pendingC, 1) }, { h: 'Estado', f: (l) => tag(MC.distPaymentStatus(l).status) }], rec);
+      } else {
+        body = U.table([{ h: 'Vence', f: (r) => fdate(r.due) }, { h: 'Proyecto', f: (r) => esc(U.projName(r.projectId)) }, { h: 'Concepto', f: (r) => esc(r.kind) }, { h: 'Importe', n: 1, f: (r) => fmt(r.amountC) }, { h: 'Abonado', n: 1, f: (r) => fmt(r.paidC) }, { h: 'Saldo', n: 1, f: (r) => fmt(r.balanceC) }, { h: 'Estado', f: (r) => tag(r.status) }], allRows.sort((a, b) => a.due.localeCompare(b.due)));
+      }
+      return `<div class="row mb">${U.investorPicker()}</div><div class="card">${tabs}${body}</div>`;
+    },
+  });
+  U.act('movtab', (el) => { movTab = el.dataset.k; U.render(); });
+  U.act('uploadProof', async () => {
+    const id = U.currentInvestor(); const open = K.holdingsOf(id).flatMap((h) => K.hsum(h).rows.filter((r) => r.balanceC > 0).map((r) => ({ ...r, projectId: h.projectId })));
+    const assets = window.claude && (await window.claude.use('assets').catch(() => null));
+    U.form({ title: 'Subir comprobante de pago', intro: '<p class="small mut">Tu pago quedará en revisión. Administración lo concilia contra el estado de cuenta bancario.</p>',
+      fields: [{ id: 'amount', label: 'Importe (MXN)', type: 'number', step: '0.01', required: true }, { id: 'date', label: 'Fecha del pago', type: 'date', value: MC.today(), required: true },
+        { id: 'inst', label: 'Aplicar a', type: 'select', options: [['auto', 'Cuotas más antiguas primero'], ...open.map((r) => [r.id, `${U.projName(r.projectId)} · ${r.kind} · ${U.fmtPlain(r.balanceC)}`])] },
+        { id: 'ref', label: 'Referencia / clave de rastreo', required: true }, { id: 'file', label: assets ? 'Archivo del comprobante (PDF o imagen)' : 'Archivo del comprobante', type: 'file', full: true, help: assets ? '' : 'La carga de archivos se activa en la versión publicada para usuarios con permiso de edición.' }],
+      submit: 'Enviar a revisión',
+      onSubmit: async (v) => {
+        let assetId = null; const f = document.getElementById('f_file').files[0];
+        if (f && assets) { const up = await assets.upload(f); assetId = up.id; }
+        const pay = await Store.put('payments', { investorId: id, date: v.date, amountC: MC.toC(v.amount), status: 'en_revision', ref: v.ref, source: 'Comprobante subido por el inversionista', assetId });
+        const rows = v.inst === 'auto' ? open : open.filter((r) => r.id === v.inst).concat(open.filter((r) => r.id !== v.inst));
+        const ap = MC.applyPayment(pay.amountC, rows);
+        for (const a of ap.allocations) await Store.put('allocations', { paymentId: pay.id, installmentId: a.installmentId, amountC: a.amountC, investorId: id });
+        if (ap.creditC) pay.creditC = ap.creditC, await Store.put('payments', pay);
+        await U.log('Comprobante subido', `${U.invName(id)} · ${U.fmtPlain(pay.amountC)} · ${v.ref}`);
+        U.toast('Comprobante enviado. Estado: En revisión');
+      } });
+  });
+
+  /* ---------- Documentos ---------- */
+  U.view('documentos', {
+    title: 'Documentos',
+    render() {
+      const id = U.currentInvestor(); if (!id) return noInv(); if (!U.canSeeInvestor(id)) return deny();
+      const iv = Store.get('investors', id);
+      const docs = Store.where('docs', (d) => d.investorId === id && U.canSeeInvestor(d.investorId));
+      const required = iv.type === 'moral' ? ['Acta constitutiva', 'Poder del representante', 'Identificación del representante', 'Constancia de situación fiscal', 'Carátula bancaria', 'Contrato de adhesión']
+        : ['Identificación oficial', 'CURP', 'Constancia de situación fiscal', 'Acta de nacimiento', 'Carátula bancaria', 'Contrato de adhesión'];
+      const missing = required.filter((r) => !docs.some((d) => d.type === r && d.status !== 'Rechazado'));
+      return `<div class="row mb">${U.investorPicker()}<span class="sp"></span><button class="btn pri sm" data-act="addDoc">Agregar documento</button></div>
+        ${missing.length ? `<div class="pend mb"><b>Te falta entregar:</b> ${missing.map(esc).join(' · ')}</div>` : ''}
+        <div class="card"><h3>Expediente digital <span class="small mut">Requisitos para persona ${iv.type === 'moral' ? 'moral' : 'física'} (configurables)</span></h3>
+        ${U.table([{ h: 'Documento', f: (d) => esc(d.type) + (d.assetId ? ` · <a href="/_blob/${esc(d.assetId)}" target="_blank" rel="noopener">abrir</a>` : '') }, { h: 'Versión', n: 1, f: (d) => 'v' + d.version }, { h: 'Vigencia', f: (d) => d.expires ? fdate(d.expires) + (MC.daysBetween(MC.today(), d.expires) < 0 ? ' ' + tag('Vencido') : '') : 'Sin vencimiento' }, { h: 'Revisión', f: (d) => tag(d.status) }, { h: 'Comentarios', f: (d) => esc(d.comments || '') },
+          ...(U.internal() ? [{ h: '', f: (d) => `<button class="btn sm" data-act="reviewDoc" data-id="${esc(d.id)}">Revisar</button>` }] : [])], docs.sort((a, b) => a.type.localeCompare(b.type)))}</div>`;
+    },
+  });
+  U.act('addDoc', async () => {
+    const id = U.currentInvestor(); const assets = window.claude && (await window.claude.use('assets').catch(() => null));
+    U.form({ title: 'Agregar documento', fields: [{ id: 'type', label: 'Tipo', type: 'select', options: ['Identificación oficial', 'Pasaporte', 'INE', 'CURP', 'Constancia de situación fiscal', 'Acta de nacimiento', 'Acta de matrimonio', 'Identificación del cónyuge', 'Carátula bancaria', 'Contrato de adhesión', 'Anexo', 'Comprobante de pago', 'Escritura', 'Constancia de participación', 'Documento del fideicomiso', 'Acta constitutiva', 'Poder del representante', 'Otro'] },
+      { id: 'expires', label: 'Vigencia (opcional)', type: 'date' }, { id: 'file', label: 'Archivo', type: 'file', full: true, help: assets ? 'Se guarda en almacenamiento privado del artifact.' : 'Carga de archivos disponible para usuarios con permiso de edición en la versión publicada.' }],
+      onSubmit: async (v) => {
+        const f = document.getElementById('f_file').files[0]; let assetId = null; if (f && assets) assetId = (await assets.upload(f)).id;
+        const prev = Store.where('docs', (d) => d.investorId === id && d.type === v.type).sort((a, b) => b.version - a.version)[0];
+        await Store.put('docs', { investorId: id, type: v.type, expires: v.expires || null, version: prev ? prev.version + 1 : 1, status: 'Pendiente', comments: '', assetId, previous: prev ? prev.id : null });
+        await U.log('Documento agregado', `${U.invName(id)} · ${v.type}`); U.toast('Documento agregado; queda pendiente de revisión');
+      } });
+  });
+  U.act('reviewDoc', (el) => {
+    const d = Store.get('docs', el.dataset.id);
+    U.form({ title: 'Revisar documento', fields: [{ id: 'status', label: 'Estado', type: 'select', options: ['Pendiente', 'Aprobado', 'Rechazado'], value: d.status }, { id: 'expires', label: 'Vigencia', type: 'date', value: d.expires || '' }, { id: 'comments', label: 'Comentarios', type: 'textarea', value: d.comments, full: true }],
+      onSubmit: async (v) => { Object.assign(d, v, { reviewedBy: st.userId }); await Store.put('docs', d); await U.log('Documento revisado', `${U.invName(d.investorId)} · ${d.type} → ${v.status}`); } });
+  });
+
+  /* ---------- Oportunidades ---------- */
+  U.view('oportunidades', {
+    title: 'Oportunidades',
+    render(oid) {
+      const id = U.currentInvestor();
+      const opps = Store.where('opps', (o) => o.status === 'Publicada' && (o.audience === 'todos' || (o.audienceIds || []).includes(id)));
+      if (oid) return oppDetail(Store.get('opps', oid), id);
+      return `<div class="row mb">${U.investorPicker()}</div>` + (opps.length ? `<div class="grid g2">${opps.map((o) => { const p = Store.get('projects', o.projectId); const ct = U.K.cap(p);
+        return `<article class="pcard" data-go="oportunidades" data-p="${esc(o.id)}" tabindex="0"><div class="pimg">${U.propArt(p)}</div><div class="b"><div class="row"><b style="font-size:17px">${esc(o.name)}</b><span class="sp"></span><span class="tag info">${ct.available} pts disponibles</span></div>
+          <p class="mut small">${esc(o.headline)}</p><div class="grid g3 small"><div><div class="mut">Valor por punto</div><b>${fmt(p.unitPriceC)}</b></div><div><div class="mut">Rend. proyectado</div><b>${pct(o.projectedYieldPct)}</b></div><div><div class="mut">Mínimo</div><b>${p.minUnits || 1} pts</b></div></div></div></article>`; }).join('')}</div>` : '<div class="card empty">No hay oportunidades publicadas para ti en este momento.</div>');
+    },
+  });
+  const opened = new Set();
+  function oppDetail(o, invId) {
+    if (!o) return '<div class="card empty">Oportunidad no encontrada</div>';
+    const p = Store.get('projects', o.projectId); const ct = U.K.cap(p);
+    if (!opened.has(o.id + invId)) { opened.add(o.id + invId); Store.put('oppEvents', { oppId: o.id, investorId: invId, type: 'abrió', at: new Date().toISOString() }, { silent: true }); }
+    const leases = Store.where('leases', (l) => l.propertyId === p.id);
+    return `<div class="row mb"><button class="btn sm ghost" data-go="oportunidades">← Oportunidades</button></div>
+    <div class="card mb" style="padding:0;overflow:hidden"><div style="height:210px">${U.propArt(p)}</div><div style="padding:20px"><h2 style="font:600 30px var(--serif)">${esc(o.name)}</h2><p class="mut">${esc(o.headline)} ${esc(p.desc)}</p>
+      <div class="row"><button class="btn gold" data-act="oppEv" data-k="me_interesa" data-o="${esc(o.id)}">Me interesa</button><button class="btn" data-act="oppEv" data-k="info" data-o="${esc(o.id)}">Solicitar información</button><button class="btn" data-act="oppReserve" data-o="${esc(o.id)}">Solicitar apartado</button><button class="btn" data-act="oppEv" data-k="asesor" data-o="${esc(o.id)}">Contactar a mi asesor</button></div></div></div>
+    <div class="grid g4 mb">${U.kpi('Precio de adquisición', fmt(o.priceC))}${U.kpi('Inversión total', fmt(o.totalInvestmentC))}${U.kpi('Valor por punto', fmt(p.unitPriceC), `1 pt = ${pct(100 / p.totalUnits, 2)}`)}${U.kpi('Disponibles', `${ct.available} de ${ct.total} pts`, `Mínimo ${p.minUnits || 1} pts`)}
+      ${U.kpi('Renta mensual', fmt(o.monthlyRentC))}${U.kpi('Gastos mensuales', fmt(o.expensesMonthlyC))}${U.kpi('Rendimiento proyectado', pct(o.projectedYieldPct), 'Objetivo, no garantizado')}${U.kpi('Inicio de rentas', esc(o.rentStartLabel))}</div>
+    <div class="grid g2"><div class="card"><h3>Simulador personalizado</h3><div class="row"><label class="fl" style="flex:1"><span>Puntos</span><input class="inp" id="simPts" type="number" min="${p.minUnits || 1}" max="${ct.available}" value="${p.minUnits || 1}"></label><label class="fl" style="flex:1"><span>Rendimiento anual</span><input class="inp" id="simRate" type="number" step="0.1" value="${o.projectedYieldPct}"></label></div><div id="simOut" class="mt"></div>
+      <p class="small mut">Calendario: ${esc(o.schedule)}</p></div>
+      <div class="card"><h3>Riesgos</h3><ul>${(o.risks || []).map((r) => `<li>${esc(r)}</li>`).join('')}</ul><h3 class="mt">Inquilinos</h3>${U.table([{ h: 'Inquilino', f: (l) => esc(l.tenant) }, { h: 'Renta', n: 1, f: (l) => fmt(l.rentC) }, { h: 'Plazo', f: (l) => fdate(l.end) }], leases)}
+      ${U.pending('Presentación descargable y videos', 'se habilitan al subir los archivos del proyecto.')}</div></div>`;
+  }
+  const simCalc = () => { const pts = +document.getElementById('simPts').value || 0; const rate = +document.getElementById('simRate').value || 0; const o = Store.get('opps', st.param); const p = Store.get('projects', o.projectId);
+    const inv = pts * p.unitPriceC; document.getElementById('simOut').innerHTML = `<div class="list"><div><span>Inversión</span><b>${fmt(inv)}</b></div><div><span>Participación</span><b>${pct((pts / p.totalUnits) * 100, 2)}</b></div><div><span>Ingreso mensual estimado</span><b>${fmt(MC.monthlyIncomeC(inv, rate), 1)}</b></div><div><span>Ingreso anual estimado</span><b>${fmt(Math.round((inv * rate) / 100))}</b></div></div><p class="small mut">Ingreso uniforme = capital × rendimiento ÷ 12. Antes de impuestos. Proyección, no garantía.</p>`; };
+  const prevBind = U.views.oportunidades;
+  prevBind.bind = (oid) => { if (!oid) return; const a = document.getElementById('simPts'), b = document.getElementById('simRate'); if (!a) return; simCalc(); a.addEventListener('input', simCalc); b.addEventListener('input', simCalc);
+    a.addEventListener('change', () => Store.put('oppEvents', { oppId: oid, investorId: U.currentInvestor(), type: 'simulación', at: new Date().toISOString(), units: +a.value }, { silent: true })); };
+  U.act('oppEv', async (el) => {
+    const invId = U.currentInvestor(); const k = el.dataset.k; const o = Store.get('opps', el.dataset.o);
+    await Store.put('oppEvents', { oppId: o.id, investorId: invId, type: k, at: new Date().toISOString() });
+    if (k !== 'me_interesa') {
+      const n = Store.all('tickets').length + 1;
+      await Store.put('tickets', { folio: 'MC-' + String(n).padStart(4, '0'), investorId: invId, subject: (k === 'info' ? 'Solicitud de información: ' : 'Contactar asesor: ') + o.name, status: 'Nuevo', owner: (Store.get('investors', invId) || {}).commercialOwner || 'Comercial', date: MC.today(), messages: [] });
+    }
+    U.toast(k === 'me_interesa' ? 'Registramos tu interés. Tu asesor te contactará.' : 'Solicitud creada; puedes darle seguimiento en Solicitudes.');
+  });
+  U.act('oppReserve', (el) => {
+    const o = Store.get('opps', el.dataset.o); const p = Store.get('projects', o.projectId); const invId = U.currentInvestor();
+    U.form({ title: 'Solicitar apartado', intro: `<p class="small mut">Se verifica disponibilidad en el momento. El apartado queda como reserva y requiere confirmación de administración.</p>`,
+      fields: [{ id: 'units', label: 'Puntos', type: 'number', min: p.minUnits || 1, value: p.minUnits || 1, required: true }],
+      submit: 'Solicitar apartado',
+      onSubmit: async (v) => U.reserve(p, invId, v.units, 'Solicitud del inversionista') });
+  });
+  /* Reserva protegida: candado por proyecto + relectura + validación de inventario */
+  U.reserve = async (p, invId, units, note) => {
+    const h = await Store.reserve(p, invId, +units, 'reservada', p.unitPriceC, note, '', () => MC.canReserve(p, Store.all('holdings'), units));
+    await Store.put('oppEvents', { oppId: 'o_' + p.id, investorId: invId, type: 'apartado', at: new Date().toISOString(), units: +units });
+    await U.log('Reserva de participaciones', `${U.invName(invId)} · ${p.name} · ${units} pts a ${U.fmtPlain(p.unitPriceC)}`);
+    U.toast(`Apartado registrado: ${units} pts. Pendiente de confirmación.`); return h;
+  };
+
+  /* ---------- Simulador de libertad financiera ---------- */
+  const simDefaults = { available: 3000000, invested: 0, targetMonthly: 100000, ratePct: 10, annualContribution: 600000, inflationPct: 4, reinvestPct: 100, taxPct: 0, years: 20 };
+  let sim = { ...simDefaults };
+  U.view('simulador', {
+    title: 'Simulador',
+    render() {
+      const id = U.currentInvestor(); if (id && !sim._init) { sim.invested = Math.round(K.invSummary(id).paidC / 100); sim._init = true; }
+      const F = [['available', 'Capital disponible'], ['invested', 'Capital actualmente invertido'], ['targetMonthly', 'Ingreso mensual deseado (de hoy)'], ['ratePct', 'Rendimiento anual estimado (%)'], ['annualContribution', 'Aportaciones futuras por año'], ['inflationPct', 'Inflación estimada (%)'], ['reinvestPct', 'Porcentaje de reinversión (%)'], ['taxPct', 'Impuestos sobre rentas (%)']];
+      return `<div class="grid" style="grid-template-columns:minmax(0,340px) minmax(0,1fr)" id="simGrid"><div class="card"><h3>Tus datos</h3><div class="grid" style="gap:10px">${F.map(([k, l]) => `<label class="fl"><span>${l}</span><input class="inp" type="number" inputmode="decimal" id="s_${k}" data-sim="${k}" value="${sim[k]}"></label>`).join('')}
+        <label class="fl"><span>Horizonte</span><div class="seg">${[5, 10, 15, 20, 30].map((y) => `<button data-act="simYears" data-y="${y}" class="${sim.years === y ? 'on' : ''}">${y} años</button>`).join('')}</div></label></div></div>
+        <div id="simRes"></div></div><style>@media(max-width:900px){#simGrid{grid-template-columns:minmax(0,1fr)!important}#simGrid .card>.grid{grid-template-columns:repeat(2,minmax(0,1fr))}#simGrid .card>.grid>label:last-child{grid-column:1/-1}}</style>`;
+    },
+    bind() { document.querySelectorAll('[data-sim]').forEach((el) => el.addEventListener('input', () => { sim[el.dataset.sim] = +el.value || 0; drawSim(); })); drawSim(); },
+  });
+  U.act('simYears', (el) => { sim.years = +el.dataset.y; document.querySelectorAll('[data-act=simYears]').forEach((b) => b.classList.toggle('on', b === el)); drawSim(); });
+  function drawSim() {
+    const r = MC.freedom(sim); const b = r.scenarios.Base; const C = MC.toC;
+    const table = [[50000], [100000], [250000], [500000], [1000000]].map(([m]) => `<div><span>${U.fmt(C(m))} mensuales</span><b>${U.fmt(C(MC.capitalNeeded(m, sim.ratePct, sim.taxPct)))}</b></div>`).join('');
+    document.getElementById('simRes').innerHTML = `<div class="grid g3 mb">${U.kpi('Capital necesario para tu meta', U.fmt(C(r.capitalNeeded)), `Al ${pct(sim.ratePct)} ${sim.taxPct ? 'neto de impuestos' : 'bruto'}`)}${U.kpi('Capital adicional requerido', U.fmt(C(r.additionalNeeded)))}${U.kpi('Tiempo estimado (escenario base)', b.goalYear ? b.goalYear + ' años' : `Más de ${sim.years} años`, 'Meta ajustada por inflación')}
+      ${U.kpi('Ingreso mensual hoy', U.fmt(C(r.monthlyNow)))}${U.kpi(`Ingreso mensual en ${sim.years} años`, U.fmt(C(b.final.monthlyNet)), `Equivale a ${U.fmt(C(b.final.monthlyReal))} de hoy`)}${U.kpi(`Patrimonio en ${sim.years} años`, U.fmt(C(b.final.nominal)), `Valor real: ${U.fmt(C(b.final.real))}`)}</div>
+      <div class="card mb"><h3>Evolución patrimonial por escenario</h3>${U.lineChart([['Conservador', '#9AA3AF'], ['Base', '#1A293E'], ['Optimista', '#B6824B']].map(([n, c]) => ({ name: `${n} (${pct(r.scenarios[n].ratePct)})`, color: c, pts: r.scenarios[n].series.map((p) => ({ x: 'Año ' + p.year, y: C(p.nominal) })) })).concat([{ name: 'Base en valor real', color: '#2F6B4F', dash: true, w: 1.5, pts: b.series.map((p) => ({ x: 'Año ' + p.year, y: C(p.real) })) }]))}</div>
+      <div class="grid g2"><div class="card"><h3>Efecto de reinvertir las rentas</h3>${(() => { const no = MC.freedom({ ...sim, reinvestPct: 0 }).scenarios.Base.final; return `<div class="list"><div><span>Reinvirtiendo ${sim.reinvestPct}%</span><b>${U.fmt(C(b.final.nominal))}</b></div><div><span>Sin reinvertir</span><b>${U.fmt(C(no.nominal))}</b></div><div><span>Rentas cobradas sin reinvertir</span><b>${U.fmt(C(no.received))}</b></div></div>`; })()}</div>
+      <div class="card"><h3>Referencia al ${pct(sim.ratePct)} uniforme</h3><div class="list">${table}</div></div></div>
+      <p class="small mut mt">Proyección ilustrativa con rendimiento uniforme; no es una garantía ni asesoría financiera. Valor real = nominal ÷ (1 + inflación)^años.</p>`;
+  }
+
+  /* ---------- Estado de cuenta ---------- */
+  U.view('estado', {
+    title: 'Estado de cuenta',
+    render(per) {
+      const id = U.currentInvestor(); if (!id) return noInv(); if (!U.canSeeInvestor(id)) return deny();
+      const period = per || MC.addMonths(MC.today(), -1).slice(0, 7);
+      const r = U.statement(id, period);
+      const periods = [...new Set(K.distsOf(id).map((l) => l.period))].sort().reverse();
+      return `<div class="row mb">${U.investorPicker()}<select class="sel" data-chg="period" style="width:auto">${(periods.length ? periods : [period]).map((p) => `<option value="${p}" ${p === period ? 'selected' : ''}>${fper(p)}</option>`).join('')}</select><span class="sp"></span>
+        <button class="btn sm" data-act="stmtXlsx" data-p="${period}">Excel</button><button class="btn sm pri" data-act="stmtPdf" data-p="${period}">PDF</button></div>
+      <div class="card" style="max-width:860px"><div class="row"><div><div style="font:600 22px var(--serif);letter-spacing:.06em">MY CAPITAL</div><div class="small mut">Estado de cuenta · ${fper(period)}</div></div><span class="sp"></span><div class="small mut" style="text-align:right">${esc(r.name)}<br>Corte: ${fdate(r.asOf)}</div></div>
+        <div class="grid g2 mt">${r.questions.map(([q, a, s]) => `<div class="card" style="background:var(--soft);border:0"><div class="small mut">${q}</div><div style="font-size:22px;font-weight:700;margin-top:4px">${a}</div><div class="small mut">${s || ''}</div></div>`).join('')}</div>
+        <h3 class="mt">Acontecimientos relevantes del mes</h3><ul>${r.events.map((e) => `<li>${esc(e)}</li>`).join('') || '<li class="mut">Sin acontecimientos registrados</li>'}</ul>
+        <h3 class="mt">Anexo · Distribuciones del periodo</h3>${U.table([{ h: 'Proyecto', f: (l) => esc(U.projName(l.projectId)) }, { h: 'Derecho', n: 1, f: (l) => pct(l.econPct, 2) }, { h: 'Aprobada', n: 1, f: (l) => fmt(l.netC, 1) }, { h: 'Recibida', n: 1, f: (l) => fmt(MC.distPaymentStatus(l).paidC, 1) }, { h: 'Por recibir', n: 1, f: (l) => fmt(MC.distPaymentStatus(l).pendingC, 1) }], r.lines)}
+        <h3 class="mt">Anexo · Aportaciones</h3>${U.table([{ h: 'Proyecto', f: (x) => esc(U.projName(x.projectId)) }, { h: 'Comprometido', n: 1, f: (x) => fmt(x.s.committedC) }, { h: 'Aportado', n: 1, f: (x) => fmt(x.s.paidC) }, { h: 'Pendiente', n: 1, f: (x) => fmt(x.s.pendingC) }, { h: 'Vencido', n: 1, f: (x) => fmt(x.s.overdueC) }], r.holdings)}
+        <p class="small mut mt">Los importes provienen del motor financiero central: coinciden con el portal, el Excel y el PDF al mismo corte.</p></div>`;
+    },
+  });
+  U.act('chg_period', (el) => U.go('estado', el.value));
+  U.statement = (id, period) => {
+    const [y, m] = period.split('-').map(Number); const asOf = MC.fmtD(new Date(y, m, 0)); const iv = Store.get('investors', id);
+    const lines = K.distsOf(id).filter((l) => l.period === period);
+    const s = K.invSummary(id, MC.today());
+    const recMonth = MC.sum(lines, (l) => MC.distPaymentStatus(l).paidC);
+    const holdings = K.holdingsOf(id).map((h) => ({ projectId: h.projectId, s: K.hsum(h) }));
+    const due = MC.sum(holdings, (x) => x.s.overdueC + x.s.dueThisMonthC);
+    const events = [];
+    lines.forEach((l) => events.push(`${U.projName(l.projectId)}: distribución ${MC.distPaymentStatus(l).status.toLowerCase()} por ${U.fmtPlain(l.netC)}.`));
+    Store.all('projects').forEach((p) => { if (K.holdingsOf(id).some((h) => h.projectId === p.id)) K.rentRoll(p.id).alerts.filter((a) => a.days <= 90).forEach((a) => events.push(`${p.name}: el contrato de ${a.tenant} vence el ${fdate(a.end)} (en negociación de renovación).`)); });
+    return { name: iv.name, asOf, lines, holdings, events,
+      questions: [['¿Cuánto recibí?', fmt(recMonth, 1), `En ${fper(period)} · acumulado ${U.fmtPlain(s.receivedC, false)}`], ['¿Cuánto me falta por recibir?', fmt(s.pendingDistC, 1), 'Distribuciones aprobadas no pagadas'],
+        ['¿Cuánto debo aportar?', fmt(due), s.nextContribution ? `Próxima: ${fdate(s.nextContribution.due)}` : 'Sin aportaciones pendientes'], ['¿Cómo está funcionando mi inversión?', pct(s.annualYieldPct), `Rendimiento anual por rentas · ${s.projects} proyecto(s)`]],
+      raw: { recMonth, pending: s.pendingDistC, due, yieldPct: s.annualYieldPct, received: s.receivedC } };
+  };
+  U.act('stmtXlsx', async (el) => {
+    const id = U.currentInvestor(); const r = U.statement(id, el.dataset.p);
+    await U.xlsx(`Estado de cuenta ${r.name} ${el.dataset.p}.xlsx`, [
+      { name: 'Resumen', cols: [{ h: 'Concepto', x: (x) => x[0] }, { h: 'Importe MXN', x: (x) => x[1] }], rows: [['Recibido en el periodo', r.raw.recMonth / 100], ['Por recibir', r.raw.pending / 100], ['Por aportar', r.raw.due / 100], ['Rendimiento anual por rentas %', r.raw.yieldPct == null ? 'Pendiente' : +r.raw.yieldPct.toFixed(2)], ['Rentas recibidas acumuladas', r.raw.received / 100]] },
+      { name: 'Distribuciones', cols: [{ h: 'Proyecto', x: (l) => U.projName(l.projectId) }, { h: 'Derecho %', x: (l) => l.econPct }, { h: 'Aprobada', x: (l) => l.netC / 100 }, { h: 'Recibida', x: (l) => MC.distPaymentStatus(l).paidC / 100 }, { h: 'Por recibir', x: (l) => MC.distPaymentStatus(l).pendingC / 100 }], rows: r.lines },
+      { name: 'Aportaciones', cols: [{ h: 'Proyecto', x: (x) => U.projName(x.projectId) }, { h: 'Comprometido', x: (x) => x.s.committedC / 100 }, { h: 'Aportado', x: (x) => x.s.paidC / 100 }, { h: 'Pendiente', x: (x) => x.s.pendingC / 100 }, { h: 'Vencido', x: (x) => x.s.overdueC / 100 }], rows: r.holdings }]);
+  });
+  U.act('stmtPdf', async (el) => {
+    const id = U.currentInvestor(); const r = U.statement(id, el.dataset.p);
+    await U.loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+    await U.loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js');
+    const doc = new window.jspdf.jsPDF({ unit: 'pt', format: 'letter' }); const W = doc.internal.pageSize.getWidth();
+    doc.setFillColor(26, 41, 62); doc.rect(0, 0, W, 90, 'F'); doc.setTextColor(255); doc.setFont('times', 'bold'); doc.setFontSize(22); doc.text('MY CAPITAL', 40, 50);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.text(`Estado de cuenta · ${fper(el.dataset.p)}`, 40, 70); doc.text(r.name, W - 40, 50, { align: 'right' }); doc.text('Corte: ' + fdate(r.asOf), W - 40, 70, { align: 'right' });
+    const qs = [['¿Cuánto recibí?', U.fmtPlain(r.raw.recMonth)], ['¿Cuánto me falta por recibir?', U.fmtPlain(r.raw.pending)], ['¿Cuánto debo aportar?', U.fmtPlain(r.raw.due)], ['¿Cómo está funcionando mi inversión?', r.raw.yieldPct == null ? 'Pendiente' : r.raw.yieldPct.toFixed(1) + '% anual por rentas']];
+    qs.forEach(([q, a], i) => { const x = 40 + (i % 2) * ((W - 80) / 2 + 6), y = 120 + Math.floor(i / 2) * 86; doc.setFillColor(241, 236, 228); doc.roundedRect(x, y, (W - 80) / 2 - 6, 74, 8, 8, 'F'); doc.setTextColor(96); doc.setFontSize(10); doc.text(q, x + 14, y + 24); doc.setTextColor(26, 41, 62); doc.setFontSize(18); doc.setFont('helvetica', 'bold'); doc.text(a, x + 14, y + 52); doc.setFont('helvetica', 'normal'); });
+    doc.setTextColor(26, 41, 62); doc.setFontSize(13); doc.text('Acontecimientos relevantes', 40, 318); doc.setFontSize(10); doc.setTextColor(60);
+    (r.events.length ? r.events : ['Sin acontecimientos registrados']).slice(0, 8).forEach((e, i) => doc.text('• ' + e, 44, 338 + i * 16, { maxWidth: W - 90 }));
+    doc.addPage(); doc.setTextColor(26, 41, 62); doc.setFontSize(13); doc.text('Anexo · Distribuciones', 40, 50);
+    doc.autoTable({ startY: 62, head: [['Proyecto', 'Derecho', 'Aprobada', 'Recibida', 'Por recibir']], body: r.lines.map((l) => [U.projName(l.projectId), l.econPct.toFixed(2) + '%', U.fmtPlain(l.netC), U.fmtPlain(MC.distPaymentStatus(l).paidC), U.fmtPlain(MC.distPaymentStatus(l).pendingC)]), headStyles: { fillColor: [26, 41, 62] }, columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } } });
+    doc.text('Anexo · Aportaciones', 40, doc.lastAutoTable.finalY + 30);
+    doc.autoTable({ startY: doc.lastAutoTable.finalY + 42, head: [['Proyecto', 'Comprometido', 'Aportado', 'Pendiente', 'Vencido']], body: r.holdings.map((x) => [U.projName(x.projectId), U.fmtPlain(x.s.committedC), U.fmtPlain(x.s.paidC), U.fmtPlain(x.s.pendingC), U.fmtPlain(x.s.overdueC)]), headStyles: { fillColor: [26, 41, 62] }, columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } } });
+    doc.setFontSize(8); doc.setTextColor(120); doc.text('Cifras del motor financiero central de MY CAPITAL. Proyecciones no garantizadas. Entorno de demostración.', 40, doc.internal.pageSize.getHeight() - 30);
+    await U.download(`Estado de cuenta ${r.name} ${el.dataset.p}.pdf`, doc.output('blob'));
+  });
+
+  /* ---------- Solicitudes ---------- */
+  U.view('solicitudes', {
+    title: 'Solicitudes',
+    render(tid) {
+      const inv = st.role === 'inversionista' ? U.currentInvestor() : null;
+      const list = Store.where('tickets', (t) => !inv || t.investorId === inv).sort((a, b) => (b.folio || '').localeCompare(a.folio || ''));
+      if (tid) { const tk = Store.get('tickets', tid); if (!tk || (inv && tk.investorId !== inv)) return deny();
+        return `<div class="row mb"><button class="btn sm ghost" data-go="solicitudes">← Solicitudes</button></div><div class="card" style="max-width:760px"><div class="row"><b>${esc(tk.folio)} · ${esc(tk.subject)}</b><span class="sp"></span>${tag(tk.status)}</div><div class="small mut">${esc(U.invName(tk.investorId))} · Responsable: ${esc(tk.owner)} · ${fdate(tk.date)}</div>
+        <div class="chat mt">${(tk.messages || []).map((m) => `<div class="msg ${m.from === 'inv' ? (inv ? 'me' : '') : (inv ? '' : 'me')}">${esc(m.text)}<div class="small" style="opacity:.7">${esc(m.at || '')}</div></div>`).join('') || '<p class="mut">Sin mensajes</p>'}</div>
+        <form class="row mt" id="tkf"><input class="inp" id="tkm" placeholder="Escribe un mensaje" style="flex:1"><button class="btn pri">Enviar</button>${!inv ? `<select class="sel" id="tks" style="width:auto">${['Nuevo', 'En proceso', 'Resuelto'].map((s) => `<option ${s === tk.status ? 'selected' : ''}>${s}</option>`).join('')}</select>` : ''}</form></div>`; }
+      return `<div class="row mb"><span class="sp"></span>${inv ? '<button class="btn pri sm" data-act="newTicket">Nueva solicitud</button>' : ''}</div><div class="card">${U.table([{ h: 'Folio', f: (t) => esc(t.folio) }, { h: 'Asunto', f: (t) => esc(t.subject) }, ...(inv ? [] : [{ h: 'Inversionista', f: (t) => esc(U.invName(t.investorId)) }]), { h: 'Responsable', f: (t) => esc(t.owner) }, { h: 'Fecha', f: (t) => fdate(t.date) }, { h: 'Estado', f: (t) => tag(t.status) }], list.map((t) => ({ ...t, _id: t.id })), { click: 'openTicket' })}</div>`;
+    },
+    bind(tid) { const f = document.getElementById('tkf'); if (!f) return; f.addEventListener('submit', async (e) => { e.preventDefault(); const tk = Store.get('tickets', tid); const txt = document.getElementById('tkm').value.trim(); const sEl = document.getElementById('tks');
+      if (txt) tk.messages = [...(tk.messages || []), { from: st.role === 'inversionista' ? 'inv' : 'mc', text: txt, at: new Date().toLocaleString('es-MX') }]; if (sEl) tk.status = sEl.value; document.getElementById('tkm').value = ''; document.activeElement.blur(); await Store.put('tickets', tk); }); },
+  });
+  U.act('openTicket', (el) => U.go('solicitudes', el.dataset.id));
+  U.act('newTicket', () => U.form({ title: 'Nueva solicitud', fields: [{ id: 'subject', label: 'Asunto', required: true, full: true }, { id: 'text', label: 'Detalle', type: 'textarea', full: true }],
+    onSubmit: async (v) => { const n = Store.all('tickets').length + 1; const inv = U.currentInvestor(); await Store.put('tickets', { folio: 'MC-' + String(n).padStart(4, '0'), investorId: inv, subject: v.subject, status: 'Nuevo', owner: (Store.get('investors', inv) || {}).adminOwner || 'Administración', date: MC.today(), messages: v.text ? [{ from: 'inv', text: v.text, at: new Date().toLocaleString('es-MX') }] : [] }); U.toast('Solicitud creada'); } }));
+})();
