@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const { esc, fmt, pct, fdate, fper, tag, K, st } = U;
-  const deny = () => '<div class="card empty"><h2 style="font-family:var(--serif)">Acceso denegado</h2><p>Esta información pertenece a otro titular.</p></div>';
+  const deny = () => '<div class="card empty"><h2 style="font-family:var(--sans)">Acceso denegado</h2><p>Esta información pertenece a otro titular.</p></div>';
   const noInv = () => `<div class="card empty">Este usuario no tiene un expediente de inversionista vinculado.</div>`;
   const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches'; };
 
@@ -99,25 +99,37 @@
       const rows = hs.map((h) => ({ h, s: K.hsum(h) }));
       const lines = K.distsOf(id).filter((l) => l.projectId === pid).sort((a, b) => b.period.localeCompare(a.period));
       const map = `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=16/${p.lat}/${p.lng}`;
-      return `<div class="row mb"><button class="btn sm ghost" data-go="${U.internal() && st.role !== 'inversionista' ? 'proyectos' : 'portafolio'}">← Volver</button><span class="sp"></span>${U.investorPicker()}</div>
-      <div class="card mb" style="padding:0;overflow:hidden"><div style="height:200px">${U.propArt(p)}</div><div style="padding:18px"><div class="row"><h2 style="font:600 28px var(--serif)">${esc(p.name)}</h2><span class="sp"></span>${tag(p.status)}</div>
-        <p class="mut">${esc(p.desc || '')}</p><div class="row small mut"><span>${esc(p.address)} · ${esc(p.city)}</span><a href="${esc(map)}" target="_blank" rel="noopener">Ver en mapa ↗</a></div>
-        ${U.photoStrip(pid)}</div></div>
-      <div class="grid g4 mb">
-        ${U.kpi('Superficie rentable', `${(p.gla || 0).toLocaleString('es-MX')} m²`, p.land ? `Terreno ${p.land.toLocaleString('es-MX')} m²` : '')}
-        ${U.kpi('Ocupación física', pct(rr.physicalOcc, 1), `${rr.leasedM2.toLocaleString('es-MX')} m² arrendados`)}
-        ${U.kpi('Vigencia promedio ponderada', rr.waltYears.toFixed(1) + ' años', 'Por renta')}
-        ${U.kpi('Última valuación', v ? fmt(v.valueC) : fmt(null), v ? `${fdate(v.date)} · ${esc(v.source)} · ${esc(v.method)}` : 'Sin avalúo registrado')}
-      </div>
-      <div class="grid g2 mb"><div class="card"><h3>Mi participación</h3>${rows.length ? rows.map(({ h, s }) => `<div class="list"><div><span>Compra del ${fdate(h.date)}</span><b>${h.units} pts a ${fmt(h.pricePerUnitC)}</b></div>
-        <div><span>Comprometido</span><b>${fmt(s.committedC)}</b></div><div><span>Aportado</span><b>${fmt(s.paidC)} · ${pct(s.pctPaid, 0)}</b></div><div><span>Pendiente</span><b>${fmt(s.pendingC)}</b></div>
-        ${s.overdueC ? `<div><span>Vencido</span><b style="color:var(--bad)">${fmt(s.overdueC)}</b></div>` : ''}</div>`).join('') : '<p class="mut">Sin participación en este proyecto.</p>'}</div>
-        <div class="card"><h3>Inquilinos <span class="small mut">${leases.length} contrato(s)</span></h3>${U.table([{ h: 'Inquilino', f: (l) => esc(l.tenant) + `<div class="small mut">${esc(l.use)}</div>` }, { h: 'm²', n: 1, f: (l) => l.areaM2.toLocaleString('es-MX') }, { h: 'Vence', f: (l) => fdate(l.end) }], leases)}</div></div>
-      <div class="grid g2"><div class="card"><h3>Calendario de aportaciones</h3>${U.table([{ h: 'Vence', f: (r) => fdate(r.due) }, { h: 'Concepto', f: (r) => esc(r.kind) }, { h: 'Importe', n: 1, f: (r) => fmt(r.amountC) }, { h: 'Estado', f: (r) => tag(r.status) }], rows.flatMap((x) => x.s.rows))}</div>
-        <div class="card"><h3>Historial de distribuciones</h3>${U.table([{ h: 'Periodo', f: (l) => fper(l.period) }, { h: 'Aprobada', n: 1, f: (l) => fmt(l.netC) }, { h: 'Recibida', n: 1, f: (l) => fmt(MC.distPaymentStatus(l).paidC) }, { h: 'Estado', f: (l) => tag(MC.distPaymentStatus(l).status) }], lines.slice(0, 12))}</div></div>
-      <div class="mt">${U.avancesFeed(pid)}${U.plazaNumbers(pid)}${U.expensesForInv(pid)}</div>`;
+      // Ficha al estilo iPhone: foto arriba, título grande y tres pestañas (Resumen / Inquilinos / Números).
+      const tab = plazaTab[pid] || 'resumen'; const back = U.internal() && st.role !== 'inversionista' ? 'proyectos' : 'portafolio';
+      const tabs = [['resumen', 'Resumen'], ['inquilinos', 'Inquilinos'], ['numeros', 'Números']];
+      const resumen = `${rows.length ? rows.map(({ h, s }) => `<div class="gl-title">Tu participación</div><div class="glist">
+          <div><span>Puntos</span><b>${h.units} de ${p.totalUnits || 100}</b></div><div><span>Comprometido</span><b>${fmt(s.committedC)}</b></div>
+          <div><span>Aportado</span><b>${fmt(s.paidC)} · ${pct(s.pctPaid, 0)}</b></div><div><span>Pendiente</span><b style="${s.pendingC ? 'color:var(--bad)' : ''}">${fmt(s.pendingC)}</b></div>
+          ${s.overdueC ? `<div><span>Vencido</span><b style="color:var(--bad)">${fmt(s.overdueC)}</b></div>` : ''}</div>`).join('') : ''}
+        <div class="gl-title">La plaza</div><div class="glist">
+          <div><span>Superficie rentable</span><b>${(p.gla || 0).toLocaleString('es-MX')} m²</b></div><div><span>Ocupación</span><b>${pct(rr.physicalOcc, 1)}</b></div>
+          <div><span>Inquilinos</span><b>${leases.length}</b></div><div><span>Renta mensual</span><b>${fmt(rr.monthlyC)}</b></div>
+          <div><span>Vigencia promedio</span><b>${rr.waltYears.toFixed(1)} años</b></div><div><span>Última valuación</span><b>${v ? fmt(v.valueC) : 'Sin avalúo'}</b></div></div>
+        ${U.avancesFeed(pid)}
+        <div class="card mb"><h3>Calendario de aportaciones</h3>${U.table([{ h: 'Vence', f: (r) => fdate(r.due) }, { h: 'Concepto', f: (r) => esc(r.kind) }, { h: 'Importe', n: 1, f: (r) => fmt(r.amountC) }, { h: 'Estado', f: (r) => tag(r.status) }], rows.flatMap((x) => x.s.rows))}</div>
+        <div class="card mb"><h3>Historial de distribuciones</h3>${U.table([{ h: 'Periodo', f: (l) => fper(l.period) }, { h: 'Aprobada', n: 1, f: (l) => fmt(l.netC) }, { h: 'Recibida', n: 1, f: (l) => fmt(MC.distPaymentStatus(l).paidC) }, { h: 'Estado', f: (l) => tag(MC.distPaymentStatus(l).status) }], lines.slice(0, 12))}</div>`;
+      const sorted = leases.slice().sort((a, b) => b.rentC - a.rentC);
+      const inquilinos = `<div class="gl-title">${leases.length} inquilino(s) · ${fmt(rr.monthlyC)} al mes</div><div class="glist">${sorted.map((l) => `<div class="tenant"><span class="ini">${esc((l.tenant || '?').slice(0, 1))}</span>
+          <span style="flex:1;min-width:0"><b style="font-weight:600">${esc(l.tenant)}</b><div class="small mut">${(l.areaM2 || 0).toLocaleString('es-MX')} m² · vence ${fdate(l.end)}${l.forcedEnd ? ` · forzoso ${fdate(l.forcedEnd)}` : ''}</div></span><b>${fmt(l.rentC)}</b></div>`).join('') || '<div class="mut">Sin contratos registrados.</div>'}</div>`;
+      const numeros = `${U.plazaNumbers(pid)}${U.expensesForInv(pid)}`;
+      return `<div class="row mb" style="justify-content:flex-end">${U.investorPicker()}</div>
+      <div class="phero">${U.propArt(p).replace('<svg ', '<svg preserveAspectRatio="xMidYMid slice" ')}<button class="back" data-go="${back}" aria-label="Regresar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button></div>
+      <div class="psheet">
+        <div style="padding:0 4px 14px"><h2>${esc(p.name)}</h2><div class="row" style="gap:8px;margin-top:6px">${tag(p.status)}<span class="mut">${esc(p.city || '')}</span><span class="sp"></span><a class="small" href="${esc(map)}" target="_blank" rel="noopener">Ver en mapa ↗</a></div>
+          ${p.desc ? `<p class="mut" style="margin:10px 0 0">${esc(p.desc)}</p>` : ''}</div>
+        <div class="tabs mb" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-act="plazaTab" data-p="${esc(pid)}" data-k="${k}">${l}</button>`).join('')}</div>
+        ${tab === 'resumen' ? resumen : tab === 'inquilinos' ? inquilinos : numeros}
+      </div>`;
     },
   });
+
+  const plazaTab = {};
+  U.act('plazaTab', (el) => { plazaTab[el.dataset.p] = el.dataset.k; U.render(true); });
 
   /* ---------- Movimientos ---------- */
   let movTab = 'in';
@@ -216,7 +228,7 @@
     if (!opened.has(o.id + invId)) { opened.add(o.id + invId); Store.put('oppEvents', { oppId: o.id, investorId: invId, type: 'abrió', at: new Date().toISOString() }, { silent: true }); }
     const leases = Store.where('leases', (l) => l.propertyId === p.id);
     return `<div class="row mb"><button class="btn sm ghost" data-go="oportunidades">← Oportunidades</button></div>
-    <div class="card mb" style="padding:0;overflow:hidden"><div style="height:210px">${U.propArt(p)}</div><div style="padding:20px"><h2 style="font:600 30px var(--serif)">${esc(o.name)}</h2><p class="mut">${esc(o.headline)} ${esc(p.desc)}</p>
+    <div class="card mb" style="padding:0;overflow:hidden"><div style="height:210px">${U.propArt(p)}</div><div style="padding:20px"><h2 style="font:600 30px var(--sans)">${esc(o.name)}</h2><p class="mut">${esc(o.headline)} ${esc(p.desc)}</p>
       <div class="row"><button class="btn gold" data-act="oppEv" data-k="me_interesa" data-o="${esc(o.id)}">Me interesa</button><button class="btn" data-act="oppEv" data-k="info" data-o="${esc(o.id)}">Solicitar información</button><button class="btn" data-act="oppReserve" data-o="${esc(o.id)}">Solicitar apartado</button><button class="btn" data-act="oppEv" data-k="asesor" data-o="${esc(o.id)}">Contactar a mi asesor</button></div></div></div>
     <div class="grid g4 mb">${U.kpi('Precio de adquisición', fmt(o.priceC))}${U.kpi('Inversión total', fmt(o.totalInvestmentC))}${U.kpi('Valor por punto', fmt(p.unitPriceC), `1 pt = ${pct(100 / p.totalUnits, 2)}`)}${U.kpi('Disponibles', `${ct.available} de ${ct.total} pts`, `Mínimo ${p.minUnits || 1} pts`)}
       ${U.kpi('Renta mensual', fmt(o.monthlyRentC))}${U.kpi('Gastos mensuales', fmt(o.expensesMonthlyC))}${U.kpi('Rendimiento proyectado', pct(o.projectedYieldPct), 'Objetivo, no garantizado')}${U.kpi('Inicio de rentas', esc(o.rentStartLabel))}</div>
@@ -290,7 +302,7 @@
       const periods = [...new Set(K.distsOf(id).map((l) => l.period))].sort().reverse();
       return `<div class="row mb">${U.investorPicker()}<select class="sel" data-chg="period" style="width:auto">${(periods.length ? periods : [period]).map((p) => `<option value="${p}" ${p === period ? 'selected' : ''}>${fper(p)}</option>`).join('')}</select><span class="sp"></span>
         <button class="btn sm" data-act="stmtXlsx" data-p="${period}">Excel</button><button class="btn sm pri" data-act="stmtPdf" data-p="${period}">PDF</button></div>
-      <div class="card" style="max-width:860px"><div class="row"><div><div style="font:600 22px var(--serif);letter-spacing:.06em">MY CAPITAL</div><div class="small mut">Estado de cuenta · ${fper(period)}</div></div><span class="sp"></span><div class="small mut" style="text-align:right">${esc(r.name)}<br>Corte: ${fdate(r.asOf)}</div></div>
+      <div class="card" style="max-width:860px"><div class="row"><div><div style="font:600 22px var(--sans);letter-spacing:.06em">MY CAPITAL</div><div class="small mut">Estado de cuenta · ${fper(period)}</div></div><span class="sp"></span><div class="small mut" style="text-align:right">${esc(r.name)}<br>Corte: ${fdate(r.asOf)}</div></div>
         <div class="grid g2 mt">${r.questions.map(([q, a, s]) => `<div class="card" style="background:var(--soft);border:0"><div class="small mut">${q}</div><div style="font-size:22px;font-weight:700;margin-top:4px">${a}</div><div class="small mut">${s || ''}</div></div>`).join('')}</div>
         <h3 class="mt">Acontecimientos relevantes del mes</h3><ul>${r.events.map((e) => `<li>${esc(e)}</li>`).join('') || '<li class="mut">Sin acontecimientos registrados</li>'}</ul>
         <h3 class="mt">Anexo · Distribuciones del periodo</h3>${U.table([{ h: 'Proyecto', f: (l) => esc(U.projName(l.projectId)) }, { h: 'Derecho', n: 1, f: (l) => pct(l.econPct, 2) }, { h: 'Aprobada', n: 1, f: (l) => fmt(l.netC, 1) }, { h: 'Recibida', n: 1, f: (l) => fmt(MC.distPaymentStatus(l).paidC, 1) }, { h: 'Por recibir', n: 1, f: (l) => fmt(MC.distPaymentStatus(l).pendingC, 1) }], r.lines)}

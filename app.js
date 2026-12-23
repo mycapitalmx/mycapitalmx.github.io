@@ -318,14 +318,14 @@
       K.clear(); renderTop(); renderNav();
       const def = U.views[st.view];
       if (!def) { const d = DEFAULT[st.role] || 'inicio'; if (st.view !== d && U.views[d]) { st.view = d; st.param = ''; history.replaceState(null, '', location.pathname + location.search); renderQueued = false; return U.render(); } $('#view').innerHTML = '<div class="empty">Pantalla no encontrada</div>'; return; }
-      if (!U.allowed(st.view)) { $('#view').innerHTML = `<div class="card empty"><h2 style="font-family:var(--serif)">Acceso denegado</h2><p>Tu perfil (${esc(ROLE_LABEL[st.role])}) no tiene permiso para esta sección.</p></div>`; $('#title').textContent = 'Acceso denegado'; return; }
+      if (!U.allowed(st.view)) { $('#view').innerHTML = `<div class="card empty"><h2 style="font-family:var(--sans)">Acceso denegado</h2><p>Tu perfil (${esc(ROLE_LABEL[st.role])}) no tiene permiso para esta sección.</p></div>`; $('#title').textContent = 'Acceso denegado'; return; }
       $('#title').textContent = t(typeof def.title === 'function' ? def.title(st.param) : def.title);
       if (Store.isEmpty() && !def.noData) { $('#view').innerHTML = emptyState(); U.hideSplash(); return; }
       try { $('#view').innerHTML = def.render(st.param); def.bind && def.bind(st.param); U.hideSplash(); } catch (e) { U.hideSplash(); console.error(e); $('#view').innerHTML = `<div class="card"><b>Error al mostrar esta pantalla.</b><div class="calc">${esc(e.stack || e.message)}</div></div>`; }
     });
   };
   function emptyState() {
-    return `<div class="card" style="max-width:640px;margin:6vh auto;text-align:center;padding:36px"><h2 style="font:600 30px var(--serif);margin-bottom:10px">Bienvenido a MY CAPITAL</h2>
+    return `<div class="card" style="max-width:640px;margin:6vh auto;text-align:center;padding:36px"><h2 style="font:600 30px var(--sans);margin-bottom:10px">Bienvenido a MY CAPITAL</h2>
       <p class="mut">La base de datos está vacía. Puedes cargar un entorno de demostración con datos ficticios (3 proyectos, 10 inversionistas, contratos, aportaciones y cierres) o empezar a capturar tu información real.</p>
       <div class="row" style="justify-content:center;margin-top:18px"><button class="btn gold" data-act="seed">Cargar datos de demostración</button><button class="btn" data-go="config">Empezar con datos reales</button></div>
       <p class="small mut" style="margin-top:14px">Estado de la base: ${esc(Store.mode)}</p></div>`;
@@ -402,7 +402,10 @@
   window.addEventListener('hashchange', () => { const [v, p] = fromHash(); if (v !== st.view || p !== st.param) { st.view = v; st.param = p; U.render(); } });
   Store.onError = (e) => U.toast('No se pudo guardar: ' + ((e && (e.message || e.code)) || 'error'), true);
 
+  // Arranca cuando ya cargaron TODAS las partes de la app (v_inv, v_admin, v_exec, v_portal): si la base responde
+  // antes, esperar evita pantallas con funciones que aún no existen.
   U.start = () => {
+    if (document.readyState === 'loading') return document.addEventListener('DOMContentLoaded', U.start, { once: true });
     Store.onReady(() => {
       if (U.realUser()) { if (!U.canSimulate() || !Store.get('users', st.userId)) st.userId = U.realUser().id; }
       else if (!Store.get('users', st.userId) && Store.all('users').length) { st.userId = Store.all('users')[0].id; }

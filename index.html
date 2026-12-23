@@ -11,12 +11,12 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="MY CAPITAL">
 <meta name="robots" content="noindex,nofollow">
-<script>(function(){var V='202612212240';try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():V}).then(function(t){t=(t||'').trim();if(t&&t!==V&&sessionStorage.getItem('mc-upd')!==t){sessionStorage.setItem('mc-upd',t);location.replace(location.pathname+'?u='+t+location.hash)}}).catch(function(){})}catch(e){}})();</script>
+<script>(function(){var V='202612231310';try{fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():V}).then(function(t){t=(t||'').trim();if(t&&t!==V&&sessionStorage.getItem('mc-upd')!==t){sessionStorage.setItem('mc-upd',t);location.replace(location.pathname+'?u='+t+location.hash)}}).catch(function(){})}catch(e){}})();</script>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;
  --ink:light-dark(#1A293E,#E9ECF1);--ink2:light-dark(#606060,#A3ABB8);--bg:light-dark(#F8F7F4,#0F1620);--card:light-dark(#FFFFFF,#16202D);
@@ -185,6 +185,57 @@ body.auth .side,body.auth .top,body.auth .demo,body.auth .mtab{display:none!impo
 #splash .sp-bar{width:120px;height:2px;background:#ffffff22;margin:22px auto 0;overflow:hidden;border-radius:2px}
 #splash .sp-bar i{display:block;width:40%;height:100%;background:#B6824B;animation:spb 1.1s ease-in-out infinite}
 @keyframes spb{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+
+/* ===== Estilo iPhone (dic-2026): letra Inter, fondo agrupado de iOS, tarjetas sin borde, títulos grandes,
+   barra de pestañas translúcida y controles segmentados. Va al final para mandar sobre lo anterior. ===== */
+:root{--sans:'Inter',system-ui,-apple-system,'SF Pro Text',Segoe UI,sans-serif;--r:20px;
+ --bg:light-dark(#F2F2F7,#000000);--card:light-dark(#FFFFFF,#1C1C1E);--line:light-dark(#E5E5EA,#2C2C2E);
+ --ink2:light-dark(#6B6B70,#98989F);--soft:light-dark(#EEF0F4,#2C2C2E)}
+:root[data-theme=dark]{--bg:#000000;--card:#1C1C1E;--line:#2C2C2E;--ink2:#98989F;--soft:#2C2C2E}
+:root[data-theme=light]{--bg:#F2F2F7;--card:#FFFFFF;--line:#E5E5EA;--ink2:#6B6B70;--soft:#EEF0F4}
+body{letter-spacing:-0.005em}
+.top{background:color-mix(in srgb,var(--bg) 82%,transparent);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-bottom:.5px solid var(--line)}
+.top h1{font:800 26px/1.1 var(--sans);letter-spacing:-0.02em}
+.card{border:0;border-radius:20px;box-shadow:none}
+.card h3{font:700 17px/1.2 var(--sans);letter-spacing:-0.01em}
+.kpi{border:0;border-radius:18px}
+.kpi .v{font-weight:800;letter-spacing:-0.02em}
+.hero{border-radius:24px}
+.btn{border-radius:12px;border:0;background:var(--soft);font-weight:600}
+.btn.pri{background:var(--navy);color:#fff}
+[data-theme=dark] .btn.pri{background:#fff;color:#000}
+.btn.gold{background:#D4A574;color:#1A293E}
+.btn.ghost{background:transparent}
+.tag{border-radius:999px;font-weight:700}
+.list>div{padding:13px 0;border-bottom:.5px solid var(--line)}
+.list>div:last-child{border-bottom:0}
+.tabs{border:0;background:var(--soft);border-radius:11px;padding:2px;gap:2px;display:flex;overflow-x:auto}
+.tabs button{border:0!important;border-radius:9px;padding:8px 14px;flex:1;text-align:center;color:var(--ink2)}
+.tabs button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0000001f}
+table th{font-weight:600;color:var(--ink2)}
+.inp,.sel,select,input,textarea{border-radius:12px}
+@media(max-width:900px){
+ .top h1{font-size:22px}
+ .mtab{background:color-mix(in srgb,var(--card) 80%,transparent);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--line);box-shadow:none}
+ .tabs button{padding:8px 6px;font-size:13px;min-width:0;white-space:normal;line-height:1.2}
+ .mtab button.on{color:var(--ink)}
+ .mtab button.on .ico{stroke-width:2.4}
+ .card{border-radius:18px}
+}
+html .top h1,html .hero .hi,html .modal .box h2,html .authbox h2{font-family:var(--sans);font-weight:800;letter-spacing:-0.02em}
+html .hero .hi{font-size:26px}
+/* Ficha de la plaza al estilo iPhone */
+.phero{position:relative;height:260px;border-radius:24px;overflow:hidden;margin-bottom:-28px}
+.phero>svg,.phero>img{position:absolute;inset:0;width:100%;height:100%}
+.phero .back{position:absolute;top:14px;left:14px;width:40px;height:40px;border-radius:20px;border:0;background:#FFFFFFE0;color:#1A293E;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:1}
+.psheet{position:relative;background:var(--bg);border-radius:28px 28px 0 0;padding:22px 4px 0}
+.psheet h2{font:800 30px/1.1 var(--sans);letter-spacing:-0.02em;margin:0}
+.gl-title{font-size:13px;color:var(--ink2);text-transform:uppercase;letter-spacing:.04em;padding:0 16px 6px}
+.glist{background:var(--card);border-radius:14px;overflow:hidden;margin-bottom:18px}
+.glist>div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 16px;border-bottom:.5px solid var(--line);font-size:16px}
+.glist>div:last-child{border-bottom:0}
+.tenant{display:flex;align-items:center;gap:12px}.tenant .ini{width:38px;height:38px;border-radius:10px;background:var(--soft);font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+@media(min-width:901px){.phero{height:320px}}
 </style>
 <div class="app" id="app">
   <aside class="side" id="side" aria-label="Navegación"><div class="brand"><span class="bfull">MY CAPITAL<small>Inversión inmobiliaria</small></span><span class="bmin">MC</span></div><nav id="nav"></nav></aside>
@@ -209,16 +260,16 @@ body.auth .side,body.auth .top,body.auth .demo,body.auth .mtab{display:none!impo
 <div class="modal" id="modal" role="dialog" aria-modal="true"><div class="box" id="modalBox"></div></div>
 <div class="toast" id="toast" role="status"></div>
 <script src="vendor/supabase.js"></script>
-<script src="config.js?v=202612212240"></script>
-<script src="backend.js?v=202612212240"></script>
-<script src="engine.js?v=202612212240"></script>
-<script src="suite.js?v=202612212240"></script>
-<script src="seed.js?v=202612212240"></script>
-<script src="data.js?v=202612212240"></script>
-<script src="app.js?v=202612212240"></script>
-<script src="v_inv.js?v=202612212240"></script>
-<script src="v_admin.js?v=202612212240"></script>
-<script src="v_exec.js?v=202612212240"></script>
-<script src="v_portal.js?v=202612212240"></script>
+<script src="config.js?v=202612231310"></script>
+<script src="backend.js?v=202612231310"></script>
+<script src="engine.js?v=202612231310"></script>
+<script src="suite.js?v=202612231310"></script>
+<script src="seed.js?v=202612231310"></script>
+<script src="data.js?v=202612231310"></script>
+<script src="app.js?v=202612231310"></script>
+<script src="v_inv.js?v=202612231310"></script>
+<script src="v_admin.js?v=202612231310"></script>
+<script src="v_exec.js?v=202612231310"></script>
+<script src="v_portal.js?v=202612231310"></script>
 </body>
 </html>
