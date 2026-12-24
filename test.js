@@ -118,4 +118,21 @@ t('Análisis de plaza: JAC con y sin IVA, entradas/salidas y CAP', () => {
   assert.ok(Math.abs(MC.deal({ price: 100e6, rentNow: 1e6, maintIncome: 100000, maintCost: 100000 }).capRate - 12) < 1e-9);
 });
 
+t('Cobranza de rentas: vencimiento, gracia, penalización, pagos parciales y puntualidad', () => {
+  const l = { id: 'l1', propertyId: 'p', tenant: 'OXXO', rentC: 5218490, maintC: 1000000, start: '2024-01-01', end: '2027-11-30', payDay: 5, graceDays: 5, latePct: 3 };
+  assert.ok(MC.leaseActiveIn(l, '2026-12')); assert.ok(!MC.leaseActiveIn(l, '2027-12')); assert.ok(!MC.leaseActiveIn({ ...l, start: '2027-02-01' }, '2026-12'));
+  const c = MC.rentCharge(l, '2026-02'); assert.strictEqual(c.due, '2026-02-05'); assert.strictEqual(c.totalC, 6218490); assert.strictEqual(c.id, 'rc_l1_2026-02');
+  assert.strictEqual(MC.rentCharge({ ...l, payDay: 31 }, '2026-02').due, '2026-02-28');
+  assert.strictEqual(MC.chargeStatus(c, '2026-02-01', l).status, 'Por vencer');
+  assert.strictEqual(MC.chargeStatus(c, '2026-02-07', l).status, 'Por cobrar');
+  let s = MC.chargeStatus(c, '2026-02-20', l); assert.strictEqual(s.status, 'Vencido'); assert.strictEqual(s.penaltyC, Math.round(5218490 * 0.03)); assert.strictEqual(s.daysLate, 15);
+  s = MC.chargeStatus({ ...c, payments: [{ date: '2026-02-08', amountC: 6218490 }] }, '2026-03-01', l); assert.strictEqual(s.status, 'Pagado'); assert.strictEqual(s.daysLate, 0); assert.strictEqual(s.penaltyC, 0);
+  s = MC.chargeStatus({ ...c, payments: [{ date: '2026-02-04', amountC: 3000000 }] }, '2026-02-06', l); assert.strictEqual(s.status, 'Parcial'); assert.strictEqual(s.balanceC, 3218490);
+  s = MC.chargeStatus({ ...c, payments: [{ date: '2026-02-04', amountC: 3000000 }, { date: '2026-02-25', amountC: 3218490 + 156555 }] }, '2026-03-01', l);
+  assert.strictEqual(s.status, 'Pagado con atraso'); assert.strictEqual(s.balanceC, 0); assert.strictEqual(s.daysLate, 20);
+  const noPen = MC.chargeStatus(c, '2026-03-01', { ...l, latePct: 0 }); assert.strictEqual(noPen.penaltyC, 0); assert.strictEqual(noPen.balanceC, 6218490);
+  const rows = [{ s: { status: 'Pagado', daysLate: 0, balanceC: 0 } }, { s: { status: 'Pagado con atraso', daysLate: 10, balanceC: 0 } }, { s: { status: 'Vencido', daysLate: 20, balanceC: 500 } }, { s: { status: 'Por vencer', daysLate: 0, balanceC: 900 } }];
+  const p = MC.punctuality(rows); assert.strictEqual(p.count, 3); assert.strictEqual(p.onTime, 1); assert.ok(Math.abs(p.avgDaysLate - 10) < 1e-9); assert.strictEqual(p.owedC, 1400);
+});
+
 console.log(`\n${n} pruebas OK`);

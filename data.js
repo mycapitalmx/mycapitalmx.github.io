@@ -3,7 +3,7 @@
    usa almacenamiento local del navegador para poder probar. Una colección por entidad, un documento por registro. */
 (function () {
   'use strict';
-  const COLLS = ['users', 'investors', 'projects', 'holdings', 'installments', 'payments', 'allocations', 'leases', 'expenses',
+  const COLLS = ['rentcharges', 'users', 'investors', 'projects', 'holdings', 'installments', 'payments', 'allocations', 'leases', 'expenses',
     'banktx', 'imports', 'closings', 'distlines', 'crm', 'opps', 'oppEvents', 'tickets', 'docs', 'agreements', 'corp', 'audit', 'settings', 'inventory', 'prospects', 'tasks', 'updates', 'notifs'];
   const P = (c) => 'mc_' + c;
   const S = {}; COLLS.forEach((c) => (S[c] = new Map()));

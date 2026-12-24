@@ -69,6 +69,29 @@ const newPassword = () => new Promise((resolve) => {
   box(`<h2>Nueva contraseña</h2><form id="pwf" style="display:grid;gap:12px;margin-top:16px"><label class="fl"><span>Contraseña nueva</span><input class="inp" name="p" type="password" minlength="8" autocomplete="new-password" required></label><div id="pwe" class="small" style="color:var(--bad)"></div><button class="btn pri" style="justify-content:center">Guardar</button></form>`);
   $('#pwf').addEventListener('submit', async (e) => { e.preventDefault(); const p = new FormData(e.target).get('p'); const { error } = await sb.auth.updateUser({ password: p }); if (error) $('#pwe').textContent = error.message; else resolve(); });
 });
+/* ---------------- verificación en dos pasos (Supabase MFA, código de 6 dígitos de una app autenticadora) ---------------- */
+const mfa = sb.auth.mfa || null;
+const mfaGate = async () => {
+  if (!mfa || !mfa.getAuthenticatorAssuranceLevel) return;
+  const { data: lvl } = await mfa.getAuthenticatorAssuranceLevel();
+  if (!lvl || lvl.nextLevel !== 'aal2' || lvl.currentLevel === 'aal2') return;
+  const { data: fs } = await mfa.listFactors(); const f = ((fs && fs.totp) || []).find((x) => x.status === 'verified');
+  if (!f) return;
+  await new Promise((resolve) => {
+    const draw = (msg) => {
+      box(`<h2>Verificación en dos pasos</h2><p class="mut">Escribe el código de 6 dígitos que muestra tu app autenticadora (Google Authenticator, Authy o la de contraseñas del iPhone).</p>
+        ${msg ? `<div class="err" style="margin:8px 0">${esc(msg)}</div>` : ''}
+        <form id="mfaf" style="display:grid;gap:12px;margin-top:12px"><input class="inp" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required style="font-size:24px;letter-spacing:6px;text-align:center">
+        <button class="btn pri" style="justify-content:center">Entrar</button></form><div class="row small" style="margin-top:14px"><a href="#" id="mfalo">Salir</a></div>`);
+      $('#mfalo').onclick = (e) => { e.preventDefault(); sb.auth.signOut().then(() => location.reload()); };
+      $('#mfaf').addEventListener('submit', async (e) => { e.preventDefault(); const code = new FormData(e.target).get('code');
+        const { error } = await mfa.challengeAndVerify({ factorId: f.id, code }); if (error) draw('Código incorrecto o vencido. Intenta con el código nuevo.'); else resolve(); });
+      setTimeout(() => { const i = document.querySelector('#mfaf input'); if (i) i.focus(); }, 50);
+    };
+    draw('');
+  });
+  const { data } = await sb.auth.getSession(); session = data.session || session;
+};
 const ready = (async () => {
   let recovering = false, booted = false;
   sb.auth.onAuthStateChange((ev, s) => { if (ev === 'PASSWORD_RECOVERY') recovering = true; if (ev === 'SIGNED_OUT' && booted) location.reload(); if (s) session = s; });
@@ -88,6 +111,7 @@ const ready = (async () => {
   if (/error_description=/.test(location.hash)) { const q = new URLSearchParams(location.hash.slice(1)); linkMsg = /expired|invalid/i.test(q.get('error_description') || '') ? 'Ese enlace del correo ya se usó o venció. Entra con tu correo y contraseña.' : (q.get('error_description') || ''); history.replaceState(null, '', location.pathname); }
   if (session && (recovering || /type=(recovery|invite)/.test(location.hash))) { await newPassword(); history.replaceState(null, '', location.pathname); }
   if (!session) session = await loginScreen(linkMsg);
+  await mfaGate();
   for (;;) {
     const { data: p } = await sb.from('profiles').select('*').eq('user_id', session.user.id).maybeSingle();
     profile = p;
@@ -178,6 +202,13 @@ window.MC_STANDALONE = {
   sb, ready,
   get profile() { return profile; }, get session() { return session; },
   signOut: () => sb.auth.signOut(),
+  mfa: !mfa ? null : {
+    status: async () => { const { data } = await mfa.listFactors(); return ((data && data.totp) || []).filter((f) => f.status === 'verified'); },
+    enroll: async () => { const { data: old } = await mfa.listFactors(); for (const f of ((old && old.all) || []).filter((x) => x.status !== 'verified')) await mfa.unenroll({ factorId: f.id });
+      const { data, error } = await mfa.enroll({ factorType: 'totp', friendlyName: 'MY CAPITAL ' + new Date().toISOString().slice(0, 10) }); if (error) throw error; return { id: data.id, qr: data.totp.qr_code, secret: data.totp.secret }; },
+    verify: async (factorId, code) => { const { error } = await mfa.challengeAndVerify({ factorId, code }); if (error) throw new Error('Código incorrecto o vencido'); },
+    remove: async (factorId) => { const { error } = await mfa.unenroll({ factorId }); if (error) throw new Error(/aal2/i.test(error.message) ? 'Vuelve a entrar con tu código antes de quitarla' : error.message); },
+  },
   reserve: async (projectId, investorId, units, status, priceC, note, plan) => {
     const { data, error } = await sb.rpc('mc_reserve', { p_project: projectId, p_investor: investorId, p_units: units, p_status: status, p_price: priceC, p_note: note || '', p_plan: plan || '' });
     if (error) throw new Error(error.message.replace(/^.*?: /, ''));

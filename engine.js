@@ -14,6 +14,7 @@
   const parseD = (s) => { const [y, m, d] = String(s).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d); };
   const fmtD = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const today = () => fmtD(new Date());
+  const addDaysISO = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
   const daysBetween = (a, b) => Math.round((parseD(b) - parseD(a)) / 86400000);
   const addMonths = (s, n) => { const d = parseD(s); const day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n); const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); d.setDate(Math.min(day, last)); return fmtD(d); };
   Object.assign(MC, { toC, fromC, sum, parseD, fmtD, today, daysBetween, addMonths });
@@ -522,6 +523,35 @@
     special.forEach((e) => MC.allocateExact(Math.max(0, e.amountC), e.split.map((s) => s.pct)).forEach((v, i) => {
       const nm = e.split[i].name; if (!shares.has(nm)) shares.set(nm, { name: nm, pct: null, shareC: 0, external: true }); shares.get(nm).shareC += v; }));
     return { grossC: gross, expensesC: exp, netC: net, collectedC: collected, pendingC: gross - collected, byPartner: [...shares.values()] };
+  };
+
+  /* ---------- Cobranza de rentas ----------
+     Un cargo por contrato y mes. Vence el día de pago del contrato (payDay, por omisión 5). Después de los días de
+     gracia (graceDays, por omisión 5) queda vencido; si el contrato tiene penalización (latePct, % sobre la renta),
+     se suma una sola vez. Todo en centavos. */
+  const eomDay = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+  MC.leaseActiveIn = (l, period) => { const [y, m] = period.split('-').map(Number); const first = `${period}-01`, last = `${period}-${String(eomDay(y, m)).padStart(2, '0')}`;
+    return l.status !== 'terminado' && (!l.start || l.start <= last) && (!l.end || l.end >= first); };
+  MC.rentCharge = (l, period) => { const [y, m] = period.split('-').map(Number); const d = Math.min(Math.max(1, l.payDay || 5), eomDay(y, m));
+    const rentC = Math.round(l.rentC || 0), maintC = Math.round(l.maintC || 0);
+    return { id: `rc_${l.id}_${period}`, leaseId: l.id, propertyId: l.propertyId, tenant: l.tenant, period, due: `${period}-${String(d).padStart(2, '0')}`, rentC, maintC, totalC: rentC + maintC, payments: [] }; };
+  MC.chargeStatus = (c, today, l) => {
+    l = l || {}; const grace = l.graceDays == null ? 5 : l.graceDays; const pays = (c.payments || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+    const paidC = pays.reduce((s, p) => s + p.amountC, 0); const limit = addDaysISO(c.due, grace);
+    let acc = 0, settled = null; for (const p of pays) { acc += p.amountC; if (settled == null && acc >= c.totalC) settled = p.date; }
+    const lateNow = (settled || today) > limit; const penaltyC = l.latePct && lateNow ? Math.round(c.rentC * l.latePct / 100) : 0;
+    const dueC = c.totalC + penaltyC; const balanceC = Math.max(0, dueC - paidC);
+    let fullAt = null; acc = 0; for (const p of pays) { acc += p.amountC; if (fullAt == null && acc >= dueC) fullAt = p.date; }
+    const daysLate = Math.max(0, daysBetween(c.due, fullAt || today));
+    const status = balanceC === 0 ? (fullAt > limit ? 'Pagado con atraso' : 'Pagado') : today > limit ? 'Vencido' : paidC > 0 ? 'Parcial' : today >= c.due ? 'Por cobrar' : 'Por vencer';
+    return { paidC, penaltyC, dueC, balanceC, daysLate: balanceC === 0 && fullAt <= limit ? 0 : daysLate, status, paidAt: fullAt };
+  };
+  // Puntualidad: de los cargos ya vencidos, cuántos se pagaron dentro de la gracia y el atraso promedio.
+  MC.punctuality = (rows, today) => {
+    const due = rows.filter((r) => r.s.status !== 'Por vencer' && r.s.status !== 'Por cobrar');
+    const onTime = due.filter((r) => r.s.status === 'Pagado').length; const late = due.length - onTime;
+    const avg = due.length ? due.reduce((s, r) => s + r.s.daysLate, 0) / due.length : 0;
+    return { count: due.length, onTime, late, pctOnTime: due.length ? (onTime / due.length) * 100 : null, avgDaysLate: avg, owedC: rows.reduce((s, r) => s + r.s.balanceC, 0) };
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = MC; else root.MC = MC;

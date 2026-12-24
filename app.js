@@ -161,6 +161,7 @@
     K.openInstallments().filter((r) => r.status === 'Vencido').forEach((r) => a.push({ lvl: 'bad', area: 'capital', text: `Aportación vencida · ${r.investorName} · ${U.projName(r.projectId)}`, amt: r.balanceC, go: 'aportaciones' }));
     Store.all('projects').forEach((p) => K.rentRoll(p.id).alerts.forEach((x) => a.push({ lvl: x.days <= 60 ? 'bad' : 'warn', area: 'legal', text: `Contrato vence en ${x.days} días · ${x.tenant} · ${p.name}`, go: 'contratos' })));
     Store.where('docs', (d) => d.expires && MC.daysBetween(today, d.expires) <= 30).forEach((d) => a.push({ lvl: MC.daysBetween(today, d.expires) < 0 ? 'bad' : 'warn', area: 'legal', text: `${d.type} ${MC.daysBetween(today, d.expires) < 0 ? 'vencido' : 'por vencer'} · ${U.invName(d.investorId)}`, go: 'documentos' }));
+    (U.rentRows ? U.rentRows() : []).filter((r) => r.s.status === 'Vencido').forEach((r) => a.push({ lvl: 'bad', area: 'operacion', text: `Renta vencida · ${r.c.tenant} · ${r.s.daysLate} días`, amt: r.s.balanceC, go: 'cobranza' }));
     Store.where('payments', (p) => p.status === 'en_revision').forEach((p) => a.push({ lvl: 'warn', area: 'operacion', text: `Comprobante por revisar · ${U.invName(p.investorId)}`, amt: p.amountC, go: 'aportaciones' }));
     Store.where('closings', (c) => c.status === 'Pendiente de autorización').forEach((c) => a.push({ lvl: 'warn', area: 'direccion', text: `Cierre por autorizar · ${U.projName(c.projectId)} · ${fper(c.period)}`, go: 'cierre' }));
     Store.where('banktx', (b) => b.status === 'Sin identificar').forEach((b) => a.push({ lvl: 'warn', area: 'operacion', text: `Depósito sin identificar · ${fdate(b.date)}`, amt: b.amountC, go: 'conciliacion' }));
@@ -250,9 +251,9 @@
   /* ---------- Navegación ---------- */
   const NAV = [
     { g: 'Inversionista', items: [['inicio', 'Inicio', 'home'], ['avisos', 'Avisos', 'bell'], ['portafolio', 'Mi portafolio', 'grid'], ['movimientos', 'Movimientos', 'swap'], ['documentos', 'Documentos', 'doc'], ['oportunidades', 'Oportunidades', 'star'], ['simulador', 'Simulador', 'target'], ['estado', 'Estado de cuenta', 'receipt'], ['solicitudes', 'Solicitudes', 'chat'], ['asistente', 'Asistente', 'help']], roles: ['inversionista'] },
-    { g: 'Dirección', items: [['direccion', 'Tablero de dirección', 'chart'], ['pendientes', 'Pendientes', 'check'], ['adquisiciones', 'Adquisiciones', 'search'], ['asistente', 'Asistente', 'help']], roles: ['direccion'] },
-    { g: 'Mi trabajo', items: [['pendientes', 'Pendientes', 'check'], ['adquisiciones', 'Plazas', 'search']], roles: ['asistente'] },
-    { g: 'Operación', items: [['admin', 'Panel', 'home'], ['inversionistas', 'Inversionistas', 'users'], ['proyectos', 'Proyectos', 'building'], ['aportaciones', 'Aportaciones', 'coins'], ['contratos', 'Rentas y contratos', 'key'], ['gastos', 'Gastos', 'receipt'], ['conciliacion', 'Conciliación', 'bank'], ['cierre', 'Cierre mensual', 'check']], roles: ['direccion', 'admin', 'asistente'] },
+    { g: 'Dirección', items: [['direccion', 'Tablero de dirección', 'chart'], ['pendientes', 'Pendientes', 'check'], ['calendario', 'Calendario', 'list'], ['adquisiciones', 'Adquisiciones', 'search'], ['asistente', 'Asistente', 'help']], roles: ['direccion'] },
+    { g: 'Mi trabajo', items: [['pendientes', 'Pendientes', 'check'], ['calendario', 'Calendario', 'list'], ['adquisiciones', 'Plazas', 'search']], roles: ['asistente'] },
+    { g: 'Operación', items: [['admin', 'Panel', 'home'], ['inversionistas', 'Inversionistas', 'users'], ['proyectos', 'Proyectos', 'building'], ['aportaciones', 'Aportaciones', 'coins'], ['contratos', 'Rentas y contratos', 'key'], ['cobranza', 'Cobranza de rentas', 'coins'], ['gastos', 'Gastos', 'receipt'], ['conciliacion', 'Conciliación', 'bank'], ['cierre', 'Cierre mensual', 'check']], roles: ['direccion', 'admin', 'asistente'] },
     { g: 'Comercial', items: [['crm', 'CRM comercial', 'users'], ['opsadmin', 'Oportunidades', 'star'], ['solicitudes', 'Solicitudes', 'chat']], roles: ['direccion', 'admin', 'comercial', 'asistente'] },
     { g: 'Socios', items: [['socios', 'Portal de socios', 'lock'], ['aliados', 'Aliados', 'users']], roles: ['socio', 'direccion'] },
     { g: 'Control', items: [['reportes', 'Reportes', 'list'], ['bitacora', 'Historial de cambios', 'shield'], ['pruebas', 'Pruebas del sistema', 'check'], ['estadodev', 'Estado del desarrollo', 'doc'], ['config', 'Configuración', 'key'], ['guia', 'Guía de la app', 'help']], roles: ['direccion', 'admin', 'contabilidad'] },
@@ -367,12 +368,25 @@
       <label class="sheet-row"><span>Perfil</span><select class="sel" id="shRole" style="width:auto;max-width:60%">${(u.roles || []).map((r) => `<option value="${r}" ${r === st.role ? 'selected' : ''}>${esc(ROLE_LABEL[r])}</option>`).join('')}</select></label>
       <div class="sheet-row"><span>Ocultar cantidades</span><button class="btn sm" data-act="shHide">${st.hide ? 'Mostrar' : 'Ocultar'}</button></div>
       <div class="sheet-row"><span>Apariencia</span><button class="btn sm" data-act="shTheme">${dark ? 'Modo claro' : 'Modo oscuro'}</button></div>
+      ${U.SA() && U.SA().mfa ? '<div class="sheet-row"><span>Verificación en dos pasos</span><button class="btn sm" data-act="mfa2">Configurar</button></div>' : ''}
       <div class="sheet-row" style="border:0"><span>Idioma</span><button class="btn sm" data-act="shLang">${st.lang === 'es' ? 'English' : 'Español'}</button></div>
       <button class="btn pri" style="width:100%;justify-content:center;margin-top:10px" data-act="close">Listo</button>
       ${U.SA() ? '<button class="btn ghost" style="width:100%;justify-content:center;margin-top:8px" data-act="signOut">Cerrar sesión</button>' : ''}`);
     if ($('#shUser')) $('#shUser').addEventListener('change', (e) => { $('#userSel').innerHTML = `<option value="${esc(e.target.value)}"></option>`; $('#userSel').value = e.target.value; $('#userSel').dispatchEvent(new Event('change')); });
     $('#shRole').addEventListener('change', (e) => { U.close(); $('#roleSel').value = e.target.value; $('#roleSel').dispatchEvent(new Event('change')); });
   });
+  U.act('mfa2', async () => { const M = U.SA().mfa; let on;
+    try { on = await M.status(); } catch (e) { return U.toast('No se pudo consultar: ' + e.message); }
+    if (on.length) return U.modal(`<h2>Verificación en dos pasos</h2><p><span class="tag ok">Activa</span></p><p class="mut">Cada vez que entres en un dispositivo nuevo te pediremos el código de tu app autenticadora.</p>
+      <button class="btn" style="width:100%;justify-content:center" data-act="mfaOff" data-id="${esc(on[0].id)}">Quitar la verificación</button><button class="btn pri" style="width:100%;justify-content:center;margin-top:8px" data-act="close">Listo</button>`);
+    let f; try { f = await M.enroll(); } catch (e) { return U.toast('No se pudo iniciar: ' + e.message); }
+    U.modal(`<h2>Activar verificación en dos pasos</h2><ol class="small" style="padding-left:18px;line-height:1.6"><li>Abre tu app autenticadora (Google Authenticator, Authy, o en iPhone: Ajustes → Contraseñas).</li><li>Escanea este código. Si estás en el mismo celular, copia la clave de abajo.</li><li>Escribe el código de 6 dígitos que te aparece.</li></ol>
+      <div style="text-align:center;margin:10px 0"><img src="${f.qr}" alt="Código QR" style="width:180px;height:180px;background:#fff;border-radius:12px;padding:8px"></div>
+      <div class="small mut" style="text-align:center;word-break:break-all;user-select:all">${esc(f.secret)}</div>
+      <input class="inp" id="mfaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" style="font-size:22px;letter-spacing:6px;text-align:center;margin-top:12px">
+      <div id="mfaErr" class="err small" style="margin-top:6px"></div><button class="btn pri" style="width:100%;justify-content:center;margin-top:10px" data-act="mfaOn" data-id="${esc(f.id)}">Activar</button>`); });
+  U.act('mfaOn', async (el) => { try { await U.SA().mfa.verify(el.dataset.id, ($('#mfaCode').value || '').trim()); U.close(); await U.log('Activó verificación en dos pasos', U.me().name); U.toast('Verificación en dos pasos activada'); } catch (e) { $('#mfaErr').textContent = e.message; } });
+  U.act('mfaOff', async (el) => { if (!confirm('¿Quitar la verificación en dos pasos de tu cuenta?')) return; try { await U.SA().mfa.remove(el.dataset.id); U.close(); await U.log('Quitó verificación en dos pasos', U.me().name); U.toast('Verificación quitada'); } catch (e) { U.toast(e.message); } });
   U.act('signOut', () => U.SA() && U.SA().signOut());
   U.act('shHide', () => { $('#hideBtn').click(); U.acts.meSheet(); });
   U.act('shTheme', () => { $('#themeBtn').click(); U.acts.meSheet(); });

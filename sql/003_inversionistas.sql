@@ -120,6 +120,16 @@ drop trigger if exists mc_investor_email on public.docs;
 create trigger mc_investor_email after insert or update on public.docs
   for each row when (new.col = 'mc_investors') execute function public.mc_on_investor_email();
 
+-- Suscripciones de avisos al celular (una por celular).
+create table if not exists public.push_subs (
+  endpoint text primary key, user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  p256dh text not null, auth text not null, ua text, created_at timestamptz not null default now()
+);
+alter table public.push_subs enable row level security;
+drop policy if exists push_own on public.push_subs;
+create policy push_own on public.push_subs for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+grant select, insert, update, delete on public.push_subs to authenticated;
+
 -- Estado de acceso a la app por inversionista (solo dirección/administración).
 create or replace function public.mc_app_access() returns table(investor_id text, email text, confirmed boolean, last_sign_in timestamptz, push boolean)
 language sql stable security definer set search_path = public as $$
@@ -130,14 +140,6 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- 4. Avisos --------------------------------------------------------------------------------------
-create table if not exists public.push_subs (
-  endpoint text primary key, user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  p256dh text not null, auth text not null, ua text, created_at timestamptz not null default now()
-);
-alter table public.push_subs enable row level security;
-drop policy if exists push_own on public.push_subs;
-create policy push_own on public.push_subs for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
-grant select, insert, update, delete on public.push_subs to authenticated;
 grant execute on function public.mc_app_access() to authenticated;
 
 -- Llaves del servidor de avisos: las genera la función mc-push la primera vez; nadie las lee desde la app.

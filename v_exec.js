@@ -26,7 +26,7 @@
       return `<section class="hero"><div><div class="hi">Activos bajo administración</div><div class="big">${mm(aum)}</div><div class="mut">${ps.length} proyectos · ${pendingVal ? `${pendingVal} a costo (pendientes de valuación)` : 'todos valuados'} · Meta inicial ${mm(goal)}</div>
         <div class="bar mt" style="background:#ffffff20"><i style="width:${Math.min(100, (aum / goal) * 100)}%"></i></div><div class="mut small" style="margin-top:6px">${pct((aum / goal) * 100, 1)} de la meta de $500 M</div></div>
         <div class="pills"><div class="pill"><span class="mut small">Capital levantado</span><b>${mm(raised)}</b></div><div class="pill"><span class="mut small">Capital recibido</span><b>${mm(received)}</b></div><div class="pill"><span class="mut small">Inversionistas</span><b>${invs.size}</b></div><div class="pill"><span class="mut small">Ticket promedio</span><b>${fmt(tickets.length ? Math.round(MC.sum(tickets) / tickets.length) : 0)}</b></div></div></section>
-      <div class="row mb" style="margin-top:4px;flex-wrap:nowrap"><h2 style="font:600 clamp(20px,5.4vw,24px) var(--sans)">Pendientes por director</h2><span class="sp"></span><button class="btn sm" data-go="pendientes">Ver todo</button><button class="btn sm pri" data-act="editTask">Nuevo</button></div>
+      ${U.weekCard ? U.weekCard() : ''}<div class="row mb" style="margin-top:4px;flex-wrap:nowrap"><h2 style="font:600 clamp(20px,5.4vw,24px) var(--sans)">Pendientes por director</h2><span class="sp"></span><button class="btn sm" data-go="pendientes">Ver todo</button><button class="btn sm pri" data-act="editTask">Nuevo</button></div>
       <div class="mb">${pendBoard(true)}</div>
       <h2 style="font:600 24px var(--sans);margin:8px 0 12px">Indicadores</h2>
       <div class="grid g4 mb">${U.kpi('Rentas anualizadas', mm(rents))}${U.kpi('Utilidad neta MY CAPITAL', mm(corp.netC), 'Acumulada, sin duplicar intercompañía')}${U.kpi('Alertas abiertas', String(alerts.length), `${alerts.filter((a) => a.lvl === 'bad').length} críticas`)}${U.kpi('Prospectos activos', String(Store.where('crm', (c) => !['Sin interés actualmente', 'Inversionista activo', 'Formalizado'].includes(c.status)).length), mm(MC.sum(Store.all('crm'), (c) => c.capacityC)) + ' de capacidad')}</div>
@@ -76,8 +76,15 @@
   });
 
   /* ---------- Adquisiciones: plazas por estado + análisis ---------- */
-  const PSTAT = ['Prospecto', 'En análisis', 'En negociación', 'Due diligence', 'Firmada', 'Comprada', 'Bateada'];
-  const PGROUPS = [['adq', 'Adquisiciones', ['Firmada', 'Comprada']], ['proc', 'En proceso', ['En análisis', 'En negociación', 'Due diligence']], ['pros', 'Prospectos', ['Prospecto']], ['bat', 'Bateadas', ['Bateada']], ['comp', 'Comparar', null]];
+  // Etapas de una adquisición, en orden: análisis → negociación → LOI → revisión jurídica → levantamiento de capital
+  // → firma → escrituración → operación. 'Comprada' se conserva por compatibilidad con registros anteriores.
+  const PSTAT = ['Prospecto', 'En análisis', 'En negociación', 'LOI firmada', 'Due diligence', 'Levantamiento de capital', 'Firmada', 'Escrituración', 'Comprada', 'En operación', 'Bateada'];
+  const FORMAL = ['Firmada', 'Escrituración', 'Comprada', 'En operación'];
+  const FLOW = ['En análisis', 'En negociación', 'LOI firmada', 'Due diligence', 'Levantamiento de capital', 'Firmada', 'Escrituración', 'En operación'];
+  const stepper = (p) => { const at = Math.max(FLOW.indexOf(p.status === 'Comprada' ? 'En operación' : p.status), p.status === 'Prospecto' ? -1 : 0);
+    if (p.status === 'Bateada') return '';
+    return `<div class="stepper" aria-label="Etapa de la adquisición">${FLOW.map((s, i) => `<div class="st ${i < at ? 'done' : i === at ? 'now' : ''}"><i></i><span>${s.replace('Levantamiento de capital', 'Levantar capital').replace('Due diligence', 'Revisión jurídica')}</span></div>`).join('')}</div>`; };
+  const PGROUPS = [['adq', 'Adquisiciones', FORMAL], ['proc', 'En proceso', ['En análisis', 'En negociación', 'LOI firmada', 'Due diligence', 'Levantamiento de capital']], ['pros', 'Prospectos', ['Prospecto']], ['bat', 'Bateadas', ['Bateada']], ['comp', 'Comparar', null]];
   const ACQ_ROWS = ['ISAI', 'Notaría', 'Abogados', 'Comisión de intermediación', 'IVA de la compra', 'Otros gastos de adquisición'];
   let pTab = 'adq', pQ = '';
   const money0 = (v) => (v == null || v === '' || isNaN(v) ? '' : (+v).toLocaleString('es-MX', { maximumFractionDigits: 2 }));
@@ -86,7 +93,7 @@
   const dealOf = (p) => MC.deal(p.inputs || {});
   const pCard = (p) => { const d = dealOf(p); const has = +(p.inputs || {}).price > 0;
     return `<article class="pcard" data-go="adquisiciones" data-p="${esc(p.id)}" tabindex="0" style="cursor:pointer"><div class="b">
-      <div class="row"><b style="font-size:16px">${esc(p.name)}</b><span class="sp"></span>${tag(p.status === 'Bateada' ? 'Rechazada' : ['Firmada', 'Comprada'].includes(p.status) ? 'Formalizado' : p.status === 'Prospecto' ? 'Nuevo' : 'En proceso').replace(/>[^<]+</, `>${esc(p.status)}<`)}</div>
+      <div class="row"><b style="font-size:16px">${esc(p.name)}</b><span class="sp"></span>${tag(p.status === 'Bateada' ? 'Rechazada' : FORMAL.includes(p.status) ? 'Formalizado' : p.status === 'Prospecto' ? 'Nuevo' : 'En proceso').replace(/>[^<]+</, `>${esc(p.status)}<`)}</div>
       <div class="small mut">${esc(p.city || '')}${p.type ? ' · ' + esc(p.type) : ''} · ${esc(p.owner || '')}</div>
       ${p.status === 'Bateada' ? `<p class="small" style="margin:8px 0 0"><b>Por qué la bateamos:</b> ${esc(p.reason || 'Sin motivo registrado')}</p>` : ''}
       ${has ? `<div class="grid g4 small mt" style="gap:8px"><div><div class="mut">Precio</div><b>${mm(Math.round(d.price * 100))}</b></div><div><div class="mut">CAP</div><b>${pct(d.capRate, 2)}</b></div><div><div class="mut">Cash on cash</div><b>${pct(d.cashOnCash, 2)}</b></div><div><div class="mut">TIR</div><b>${pct(d.irr, 1)}</b></div></div>` : '<p class="small mut" style="margin:8px 0 0">Sin precio capturado todavía</p>'}
@@ -134,13 +141,14 @@
     const x = p.inputs || {}; const ac = x.acqCosts || {};
     const sec = (title, inner, note = '') => `<div class="card"><h3>${title}</h3>${note ? `<p class="small mut" style="margin-top:-6px">${note}</p>` : ''}<div class="grid g2" style="gap:10px">${inner}</div></div>`;
     return `<div class="row mb"><button class="btn sm ghost" data-go="adquisiciones">← Plazas</button><span class="sp"></span><span class="small mut" id="psaved">Se guarda solo</span>
-        ${['Firmada', 'Comprada'].includes(p.status) && !p.projectId && U.canOperate() ? `<button class="btn sm gold" data-act="pToProject" data-id="${esc(id)}">Crear proyecto</button>` : ''}${p.projectId ? `<button class="btn sm" data-go="proyectos" data-p="${esc(p.projectId)}">Ver proyecto</button>` : ''}</div>
+        ${FORMAL.includes(p.status) && !p.projectId && U.canOperate() ? `<button class="btn sm gold" data-act="pToProject" data-id="${esc(id)}">Crear proyecto</button>` : ''}${p.projectId ? `<button class="btn sm" data-go="proyectos" data-p="${esc(p.projectId)}">Ver proyecto</button>` : ''}</div>
+      ${stepper(p)}
       <div class="card mb"><div class="grid g3" style="gap:10px">
         <label class="fl" style="grid-column:1/-1"><span>Plaza</span><input class="inp" data-pf="name" value="${esc(p.name)}" style="font:600 20px var(--sans)"></label>
         <label class="fl"><span>Ciudad</span><input class="inp" data-pf="city" value="${esc(p.city || '')}"></label>
         <label class="fl"><span>Estado</span><select class="sel" data-pf="status">${PSTAT.map((s) => `<option ${s === p.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
         <label class="fl"><span>Responsable</span><select class="sel" data-pf="owner">${ownerOptions().map((o) => `<option ${o === p.owner ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>
-        <label class="fl" style="grid-column:1/-1"><span>${p.status === 'Bateada' ? '¿Por qué la bateamos?' : ['Firmada', 'Comprada'].includes(p.status) ? '¿Por qué nos la quedamos?' : 'Tesis / motivo'}</span><textarea class="inp" data-pf="reason" style="min-height:60px">${esc(p.reason || '')}</textarea></label>
+        <label class="fl" style="grid-column:1/-1"><span>${p.status === 'Bateada' ? '¿Por qué la bateamos?' : FORMAL.includes(p.status) ? '¿Por qué nos la quedamos?' : 'Tesis / motivo'}</span><textarea class="inp" data-pf="reason" style="min-height:60px">${esc(p.reason || '')}</textarea></label>
         <label class="fl" style="grid-column:1/-1"><span>Notas</span><textarea class="inp" data-pf="notes" style="min-height:60px">${esc(p.notes || '')}</textarea></label></div></div>
       <div class="grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)" id="pGrid">
         <div class="grid" style="align-content:start">
