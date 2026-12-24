@@ -82,7 +82,7 @@
   };
 
   /* ---------- Avances de la plaza ---------- */
-  const updatesOf = (pid) => Store.where('updates', (u) => u.projectId === pid).sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || ''));
+  const updatesOf = (pid) => Store.where('updates', (u) => u.projectId === pid && u.kind !== 'documento').sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || ''));
   const updCard = (u, opts = {}) => `<article class="upd"><div class="row"><b>${esc(u.title)}</b><span class="sp"></span><span class="small mut">${fdate(u.date)}</span></div>
     ${opts.proj ? `<div class="small mut">${esc(U.projName(u.projectId))}</div>` : ''}${u.body ? `<p>${esc(u.body).replace(/\n/g, '<br>')}</p>` : ''}
     ${(u.photos || []).length ? `<div class="phs">${u.photos.map((x) => `<a href="/_blob/${esc(x)}" class="phlink">${U.photo(x)}</a>`).join('')}</div>` : ''}

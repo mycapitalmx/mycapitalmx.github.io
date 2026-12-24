@@ -90,3 +90,8 @@ Next.js + TypeScript + PostgreSQL (Supabase) con Row Level Security por titular/
 ## v0.8 (21-dic-2026) — Mudanza
 - La app se mudó de josephattia24-ai/Finanzas-joseph (carpeta mycapital/) al repositorio propio mycapitalmx/mycapitalmx.github.io. Liga nueva: https://mycapitalmx.github.io
 - La liga vieja redirige a la nueva.
+
+## v0.9 (24-dic-2026)
+- Migración 003 aplicada en producción y función mc-push publicada (avisos al celular, alta automática por correo, el inversionista ve contratos, gastos y avances de sus plazas).
+- Fase 1 del portal de socios: cobranza de rentas (v_ops.js), calendario, etapas LOI/levantamiento/escrituración, verificación en dos pasos.
+- Etapa 1 del portal del inversionista (v_inv2.js): mapa de inversiones (Leaflet + OpenStreetMap, ubicación desde liga de Google Maps), rentas cobradas por mes/año separadas de la plusvalía, estado de cuenta por rango de meses y por plaza o consolidado, simulador en pesos por oportunidad, "Me interesa" con monto tentativo (alerta en el tablero y en Oportunidades), instrucciones de pago por plaza, documentos de la plaza por categoría (se guardan como updates kind='documento' con assetId).

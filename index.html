@@ -255,6 +255,10 @@ html .hero .hi{font-size:26px}
 .calgrid .cd.today .n{background:#C49A57;color:#fff}
 .calgrid .cd.sel{background:var(--line)}
 .calgrid .cd .dots{display:flex;gap:2px;flex-wrap:wrap;justify-content:center}
+
+/* Mapa del inversionista: que no se encime sobre la barra de abajo */
+#invMap{position:relative;z-index:0;isolation:isolate}
+#invMap .leaflet-popup-content a{color:#9A6A35}
 </style>
 <div class="app" id="app">
   <aside class="side" id="side" aria-label="Navegación"><div class="brand"><span class="bfull">MY CAPITAL<small>Inversión inmobiliaria</small></span><span class="bmin">MC</span></div><nav id="nav"></nav></aside>
@@ -279,17 +283,18 @@ html .hero .hi{font-size:26px}
 <div class="modal" id="modal" role="dialog" aria-modal="true"><div class="box" id="modalBox"></div></div>
 <div class="toast" id="toast" role="status"></div>
 <script src="vendor/supabase.js"></script>
-<script src="config.js?v=202612231953"></script>
-<script src="backend.js?v=202612231953"></script>
-<script src="engine.js?v=202612231953"></script>
-<script src="suite.js?v=202612231953"></script>
-<script src="seed.js?v=202612231953"></script>
-<script src="data.js?v=202612231953"></script>
-<script src="app.js?v=202612231953"></script>
-<script src="v_inv.js?v=202612231953"></script>
-<script src="v_admin.js?v=202612231953"></script>
-<script src="v_exec.js?v=202612231953"></script>
-<script src="v_portal.js?v=202612231953"></script>
-<script src="v_ops.js?v=202612231953"></script>
+<script src="config.js?v=202612241053"></script>
+<script src="backend.js?v=202612241053"></script>
+<script src="engine.js?v=202612241053"></script>
+<script src="suite.js?v=202612241053"></script>
+<script src="seed.js?v=202612241053"></script>
+<script src="data.js?v=202612241053"></script>
+<script src="app.js?v=202612241053"></script>
+<script src="v_inv.js?v=202612241053"></script>
+<script src="v_admin.js?v=202612241053"></script>
+<script src="v_exec.js?v=202612241053"></script>
+<script src="v_portal.js?v=202612241053"></script>
+<script src="v_ops.js?v=202612241053"></script>
+<script src="v_inv2.js?v=202612241053"></script>
 </body>
 </html>

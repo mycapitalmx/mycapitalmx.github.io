@@ -293,63 +293,83 @@
   }
 
   /* ---------- Estado de cuenta ---------- */
+  // Estado de cuenta: un mes, o un rango de meses; todas las plazas (consolidado) o una sola.
+  const est = { from: null, to: null, pid: '' };
+  const stmtArgs = (el) => [el.dataset.p, el.dataset.to || el.dataset.p, el.dataset.pid || ''];
+  const stmtLabel = (from, to, pid) => (from === to ? fper(from) : `${fper(from)} a ${fper(to)}`) + (pid ? ' · ' + U.projName(pid) : '');
   U.view('estado', {
     title: 'Estado de cuenta',
     render(per) {
       const id = U.currentInvestor(); if (!id) return noInv(); if (!U.canSeeInvestor(id)) return deny();
-      const period = per || MC.addMonths(MC.today(), -1).slice(0, 7);
-      const r = U.statement(id, period);
-      const periods = [...new Set(K.distsOf(id).map((l) => l.period))].sort().reverse();
-      return `<div class="row mb">${U.investorPicker()}<select class="sel" data-chg="period" style="width:auto">${(periods.length ? periods : [period]).map((p) => `<option value="${p}" ${p === period ? 'selected' : ''}>${fper(p)}</option>`).join('')}</select><span class="sp"></span>
-        <button class="btn sm" data-act="stmtXlsx" data-p="${period}">Excel</button><button class="btn sm pri" data-act="stmtPdf" data-p="${period}">PDF</button></div>
-      <div class="card" style="max-width:860px"><div class="row"><div><div style="font:600 22px var(--sans);letter-spacing:.06em">MY CAPITAL</div><div class="small mut">Estado de cuenta · ${fper(period)}</div></div><span class="sp"></span><div class="small mut" style="text-align:right">${esc(r.name)}<br>Corte: ${fdate(r.asOf)}</div></div>
+      const last = MC.addMonths(MC.today(), -1).slice(0, 7);
+      if (per) { est.from = per; est.to = per; }
+      const from = est.from || last, to = est.to && est.to >= from ? est.to : from, pid = est.pid;
+      const r = U.statement(id, from, to, pid);
+      const first = K.holdingsOf(id).map((h) => (h.date || h.createdAt || '').slice(0, 7)).filter(Boolean).sort()[0] || MC.addMonths(MC.today(), -12).slice(0, 7);
+      const months = []; for (let m = MC.today().slice(0, 7); m >= first && months.length < 120; m = MC.addMonths(m + '-01', -1).slice(0, 7)) months.push(m);
+      const pids = [...new Set(K.holdingsOf(id).map((h) => h.projectId))];
+      const opt = (sel, m) => `<option value="${m}" ${m === sel ? 'selected' : ''}>${fper(m)}</option>`;
+      const dl = `data-p="${from}" data-to="${to}" data-pid="${esc(pid)}"`;
+      return `<div class="row mb" style="gap:8px;flex-wrap:wrap">${U.investorPicker()}
+          <label class="small mut" style="display:flex;gap:6px;align-items:center">Desde <select class="sel" data-chg="estFrom" style="width:auto">${months.map((m) => opt(from, m)).join('')}</select></label>
+          <label class="small mut" style="display:flex;gap:6px;align-items:center">Hasta <select class="sel" data-chg="estTo" style="width:auto">${months.filter((m) => m >= from).map((m) => opt(to, m)).join('')}</select></label>
+          ${pids.length > 1 ? `<select class="sel" data-chg="estPid" style="width:auto"><option value="">Todas mis plazas (consolidado)</option>${pids.map((x) => `<option value="${esc(x)}" ${x === pid ? 'selected' : ''}>${esc(U.projName(x))}</option>`).join('')}</select>` : ''}
+          <span class="sp"></span><button class="btn sm" data-act="stmtXlsx" ${dl}>Excel</button><button class="btn sm pri" data-act="stmtPdf" ${dl}>PDF</button></div>
+      <div class="card" style="max-width:860px"><div class="row"><div><div style="font:600 22px var(--sans);letter-spacing:.06em">MY CAPITAL</div><div class="small mut">Estado de cuenta · ${esc(stmtLabel(from, to, pid))}</div></div><span class="sp"></span><div class="small mut" style="text-align:right">${esc(r.name)}<br>Corte: ${fdate(r.asOf)}</div></div>
         <div class="grid g2 mt">${r.questions.map(([q, a, s]) => `<div class="card" style="background:var(--soft);border:0"><div class="small mut">${q}</div><div style="font-size:22px;font-weight:700;margin-top:4px">${a}</div><div class="small mut">${s || ''}</div></div>`).join('')}</div>
-        <h3 class="mt">Acontecimientos relevantes del mes</h3><ul>${r.events.map((e) => `<li>${esc(e)}</li>`).join('') || '<li class="mut">Sin acontecimientos registrados</li>'}</ul>
-        <h3 class="mt">Anexo · Distribuciones del periodo</h3>${U.table([{ h: 'Proyecto', f: (l) => esc(U.projName(l.projectId)) }, { h: 'Derecho', n: 1, f: (l) => pct(l.econPct, 2) }, { h: 'Aprobada', n: 1, f: (l) => fmt(l.netC, 1) }, { h: 'Recibida', n: 1, f: (l) => fmt(MC.distPaymentStatus(l).paidC, 1) }, { h: 'Por recibir', n: 1, f: (l) => fmt(MC.distPaymentStatus(l).pendingC, 1) }], r.lines)}
-        <h3 class="mt">Anexo · Aportaciones</h3>${U.table([{ h: 'Proyecto', f: (x) => esc(U.projName(x.projectId)) }, { h: 'Comprometido', n: 1, f: (x) => fmt(x.s.committedC) }, { h: 'Aportado', n: 1, f: (x) => fmt(x.s.paidC) }, { h: 'Pendiente', n: 1, f: (x) => fmt(x.s.pendingC) }, { h: 'Vencido', n: 1, f: (x) => fmt(x.s.overdueC) }], r.holdings)}
+        <h3 class="mt">Acontecimientos relevantes</h3><ul>${r.events.map((e) => `<li>${esc(e)}</li>`).join('') || '<li class="mut">Sin acontecimientos registrados</li>'}</ul>
+        <h3 class="mt">Anexo · Distribuciones del periodo</h3>${U.table([{ h: 'Mes', f: (l) => fper(l.period) }, { h: 'Proyecto', f: (l) => esc(U.projName(l.projectId)) }, { h: 'Derecho', n: 1, f: (l) => pct(l.econPct, 2) }, { h: 'Aprobada', n: 1, f: (l) => fmt(l.netC, 1) }, { h: 'Recibida', n: 1, f: (l) => fmt(MC.distPaymentStatus(l).paidC, 1) }, { h: 'Por recibir', n: 1, f: (l) => fmt(MC.distPaymentStatus(l).pendingC, 1) }], r.lines, { cls: 'stack' })}
+        <h3 class="mt">Anexo · Aportaciones</h3>${U.table([{ h: 'Proyecto', f: (x) => esc(U.projName(x.projectId)) }, { h: 'Comprometido', n: 1, f: (x) => fmt(x.s.committedC) }, { h: 'Aportado', n: 1, f: (x) => fmt(x.s.paidC) }, { h: 'Pendiente', n: 1, f: (x) => fmt(x.s.pendingC) }, { h: 'Vencido', n: 1, f: (x) => fmt(x.s.overdueC) }], r.holdings, { cls: 'stack' })}
         <p class="small mut mt">Los importes provienen del motor financiero central: coinciden con el portal, el Excel y el PDF al mismo corte.</p></div>`;
     },
   });
   U.act('chg_period', (el) => U.go('estado', el.value));
-  U.statement = (id, period) => {
-    const [y, m] = period.split('-').map(Number); const asOf = MC.fmtD(new Date(y, m, 0)); const iv = Store.get('investors', id);
-    const lines = K.distsOf(id).filter((l) => l.period === period);
+  U.act('chg_estFrom', (el) => { est.from = el.value; if (!est.to || est.to < el.value) est.to = el.value; U.render(true); });
+  U.act('chg_estTo', (el) => { est.to = el.value; if (!est.from) est.from = el.value; U.render(true); });
+  U.act('chg_estPid', (el) => { est.pid = el.value; U.render(true); });
+  U.statement = (id, from, to = from, pid = '') => {
+    const [y, m] = to.split('-').map(Number); const asOf = MC.fmtD(new Date(y, m, 0)); const iv = Store.get('investors', id);
+    const inP = (x) => !pid || x === pid;
+    const lines = K.distsOf(id).filter((l) => l.period >= from && l.period <= to && inP(l.projectId)).sort((a, b) => a.period.localeCompare(b.period));
     const s = K.invSummary(id, MC.today());
-    const recMonth = MC.sum(lines, (l) => MC.distPaymentStatus(l).paidC);
-    const holdings = K.holdingsOf(id).map((h) => ({ projectId: h.projectId, s: K.hsum(h) }));
+    const recRange = MC.sum(lines, (l) => MC.distPaymentStatus(l).paidC);
+    const holdings = K.holdingsOf(id).filter((h) => inP(h.projectId)).map((h) => ({ projectId: h.projectId, s: K.hsum(h) }));
     const due = MC.sum(holdings, (x) => x.s.overdueC + x.s.dueThisMonthC);
+    const pendingDist = MC.sum(K.distsOf(id).filter((l) => inP(l.projectId)), (l) => MC.distPaymentStatus(l).pendingC);
+    const receivedAll = MC.sum(K.distsOf(id).filter((l) => inP(l.projectId)), (l) => MC.distPaymentStatus(l).paidC);
     const events = [];
-    lines.forEach((l) => events.push(`${U.projName(l.projectId)}: distribución ${MC.distPaymentStatus(l).status.toLowerCase()} por ${U.fmtPlain(l.netC)}.`));
-    Store.all('projects').forEach((p) => { if (K.holdingsOf(id).some((h) => h.projectId === p.id)) K.rentRoll(p.id).alerts.filter((a) => a.days <= 90).forEach((a) => events.push(`${p.name}: el contrato de ${a.tenant} vence el ${fdate(a.end)} (en negociación de renovación).`)); });
-    return { name: iv.name, asOf, lines, holdings, events,
-      questions: [['¿Cuánto recibí?', fmt(recMonth, 1), `En ${fper(period)} · acumulado ${U.fmtPlain(s.receivedC, false)}`], ['¿Cuánto me falta por recibir?', fmt(s.pendingDistC, 1), 'Distribuciones aprobadas no pagadas'],
+    lines.forEach((l) => events.push(`${fper(l.period)} · ${U.projName(l.projectId)}: distribución ${MC.distPaymentStatus(l).status.toLowerCase()} por ${U.fmtPlain(l.netC)}.`));
+    Store.all('projects').forEach((p) => { if (inP(p.id) && K.holdingsOf(id).some((h) => h.projectId === p.id)) K.rentRoll(p.id).alerts.filter((a) => a.days <= 90).forEach((a) => events.push(`${p.name}: el contrato de ${a.tenant} vence el ${fdate(a.end)}.`)); });
+    const lbl = from === to ? `En ${fper(from)}` : `De ${fper(from)} a ${fper(to)}`;
+    return { name: iv.name, asOf, lines, holdings, events, label: stmtLabel(from, to, pid),
+      questions: [['¿Cuánto recibí?', fmt(recRange, 1), `${lbl} · acumulado ${U.fmtPlain(receivedAll, false)}`], ['¿Cuánto me falta por recibir?', fmt(pendingDist, 1), 'Distribuciones aprobadas no pagadas'],
         ['¿Cuánto debo aportar?', fmt(due), s.nextContribution ? `Próxima: ${fdate(s.nextContribution.due)}` : 'Sin aportaciones pendientes'], ['¿Cómo está funcionando mi inversión?', pct(s.annualYieldPct), `Rendimiento anual por rentas · ${s.projects} proyecto(s)`]],
-      raw: { recMonth, pending: s.pendingDistC, due, yieldPct: s.annualYieldPct, received: s.receivedC } };
+      raw: { recMonth: recRange, pending: pendingDist, due, yieldPct: s.annualYieldPct, received: receivedAll } };
   };
   U.act('stmtXlsx', async (el) => {
-    const id = U.currentInvestor(); const r = U.statement(id, el.dataset.p);
-    await U.xlsx(`Estado de cuenta ${r.name} ${el.dataset.p}.xlsx`, [
+    const id = U.currentInvestor(); const r = U.statement(id, ...stmtArgs(el));
+    await U.xlsx(`Estado de cuenta ${r.name} ${r.label}.xlsx`, [
       { name: 'Resumen', cols: [{ h: 'Concepto', x: (x) => x[0] }, { h: 'Importe MXN', x: (x) => x[1] }], rows: [['Recibido en el periodo', r.raw.recMonth / 100], ['Por recibir', r.raw.pending / 100], ['Por aportar', r.raw.due / 100], ['Rendimiento anual por rentas %', r.raw.yieldPct == null ? 'Pendiente' : +r.raw.yieldPct.toFixed(2)], ['Rentas recibidas acumuladas', r.raw.received / 100]] },
       { name: 'Distribuciones', cols: [{ h: 'Proyecto', x: (l) => U.projName(l.projectId) }, { h: 'Derecho %', x: (l) => l.econPct }, { h: 'Aprobada', x: (l) => l.netC / 100 }, { h: 'Recibida', x: (l) => MC.distPaymentStatus(l).paidC / 100 }, { h: 'Por recibir', x: (l) => MC.distPaymentStatus(l).pendingC / 100 }], rows: r.lines },
       { name: 'Aportaciones', cols: [{ h: 'Proyecto', x: (x) => U.projName(x.projectId) }, { h: 'Comprometido', x: (x) => x.s.committedC / 100 }, { h: 'Aportado', x: (x) => x.s.paidC / 100 }, { h: 'Pendiente', x: (x) => x.s.pendingC / 100 }, { h: 'Vencido', x: (x) => x.s.overdueC / 100 }], rows: r.holdings }]);
   });
   U.act('stmtPdf', async (el) => {
-    const id = U.currentInvestor(); const r = U.statement(id, el.dataset.p);
+    const id = U.currentInvestor(); const r = U.statement(id, ...stmtArgs(el));
     await U.loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
     await U.loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js');
     const doc = new window.jspdf.jsPDF({ unit: 'pt', format: 'letter' }); const W = doc.internal.pageSize.getWidth();
     doc.setFillColor(26, 41, 62); doc.rect(0, 0, W, 90, 'F'); doc.setTextColor(255); doc.setFont('times', 'bold'); doc.setFontSize(22); doc.text('MY CAPITAL', 40, 50);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.text(`Estado de cuenta · ${fper(el.dataset.p)}`, 40, 70); doc.text(r.name, W - 40, 50, { align: 'right' }); doc.text('Corte: ' + fdate(r.asOf), W - 40, 70, { align: 'right' });
-    const qs = [['¿Cuánto recibí?', U.fmtPlain(r.raw.recMonth)], ['¿Cuánto me falta por recibir?', U.fmtPlain(r.raw.pending)], ['¿Cuánto debo aportar?', U.fmtPlain(r.raw.due)], ['¿Cómo está funcionando mi inversión?', r.raw.yieldPct == null ? 'Pendiente' : r.raw.yieldPct.toFixed(1) + '% anual por rentas']];
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.text(`Estado de cuenta · ${r.label}`, 40, 70); doc.text(r.name, W - 40, 50, { align: 'right' }); doc.text('Corte: ' + fdate(r.asOf), W - 40, 70, { align: 'right' });
+    const qs = [['¿Cuánto recibí en el periodo?', U.fmtPlain(r.raw.recMonth)], ['¿Cuánto me falta por recibir?', U.fmtPlain(r.raw.pending)], ['¿Cuánto debo aportar?', U.fmtPlain(r.raw.due)], ['¿Cómo está funcionando mi inversión?', r.raw.yieldPct == null ? 'Pendiente' : r.raw.yieldPct.toFixed(1) + '% anual por rentas']];
     qs.forEach(([q, a], i) => { const x = 40 + (i % 2) * ((W - 80) / 2 + 6), y = 120 + Math.floor(i / 2) * 86; doc.setFillColor(241, 236, 228); doc.roundedRect(x, y, (W - 80) / 2 - 6, 74, 8, 8, 'F'); doc.setTextColor(96); doc.setFontSize(10); doc.text(q, x + 14, y + 24); doc.setTextColor(26, 41, 62); doc.setFontSize(18); doc.setFont('helvetica', 'bold'); doc.text(a, x + 14, y + 52); doc.setFont('helvetica', 'normal'); });
     doc.setTextColor(26, 41, 62); doc.setFontSize(13); doc.text('Acontecimientos relevantes', 40, 318); doc.setFontSize(10); doc.setTextColor(60);
     (r.events.length ? r.events : ['Sin acontecimientos registrados']).slice(0, 8).forEach((e, i) => doc.text('• ' + e, 44, 338 + i * 16, { maxWidth: W - 90 }));
     doc.addPage(); doc.setTextColor(26, 41, 62); doc.setFontSize(13); doc.text('Anexo · Distribuciones', 40, 50);
-    doc.autoTable({ startY: 62, head: [['Proyecto', 'Derecho', 'Aprobada', 'Recibida', 'Por recibir']], body: r.lines.map((l) => [U.projName(l.projectId), l.econPct.toFixed(2) + '%', U.fmtPlain(l.netC), U.fmtPlain(MC.distPaymentStatus(l).paidC), U.fmtPlain(MC.distPaymentStatus(l).pendingC)]), headStyles: { fillColor: [26, 41, 62] }, columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } } });
+    doc.autoTable({ startY: 62, head: [['Mes', 'Proyecto', 'Derecho', 'Aprobada', 'Recibida', 'Por recibir']], body: r.lines.map((l) => [fper(l.period), U.projName(l.projectId), l.econPct.toFixed(2) + '%', U.fmtPlain(l.netC), U.fmtPlain(MC.distPaymentStatus(l).paidC), U.fmtPlain(MC.distPaymentStatus(l).pendingC)]), headStyles: { fillColor: [26, 41, 62] }, columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } } });
     doc.text('Anexo · Aportaciones', 40, doc.lastAutoTable.finalY + 30);
     doc.autoTable({ startY: doc.lastAutoTable.finalY + 42, head: [['Proyecto', 'Comprometido', 'Aportado', 'Pendiente', 'Vencido']], body: r.holdings.map((x) => [U.projName(x.projectId), U.fmtPlain(x.s.committedC), U.fmtPlain(x.s.paidC), U.fmtPlain(x.s.pendingC), U.fmtPlain(x.s.overdueC)]), headStyles: { fillColor: [26, 41, 62] }, columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } } });
-    doc.setFontSize(8); doc.setTextColor(120); doc.text('Cifras del motor financiero central de MY CAPITAL. Proyecciones no garantizadas. Entorno de demostración.', 40, doc.internal.pageSize.getHeight() - 30);
-    await U.download(`Estado de cuenta ${r.name} ${el.dataset.p}.pdf`, doc.output('blob'));
+    doc.setFontSize(8); doc.setTextColor(120); doc.text('Cifras del motor financiero central de MY CAPITAL. Proyecciones no garantizadas.', 40, doc.internal.pageSize.getHeight() - 30);
+    await U.download(`Estado de cuenta ${r.name} ${r.label}.pdf`, doc.output('blob'));
   });
 
   /* ---------- Solicitudes ---------- */
