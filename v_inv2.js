@@ -82,7 +82,7 @@
     if (!list.length) return '';
     return `<div class="card mb"><h3>Cómo aportar</h3>${list.map((x) => `<div class="prow"><span class="ptxt"><b>${esc(x.p.name)}</b> · <span class="mut">pendiente ${fmt(MC.sum(pend.filter((y) => y.p.id === x.p.id), (y) => y.s.pendingC))}</span>
       <div class="small" style="white-space:pre-line;margin-top:4px">${x.p.payInstr ? esc(x.p.payInstr) : '<span class="mut">Tu asesor te comparte los datos bancarios de esta plaza.</span>'}</div></span></div>`).join('')}
-      <p class="small mut" style="margin-bottom:0">Después de transferir, sube tu comprobante en "Dinero aportado". Nunca te pediremos depositar a una cuenta distinta por WhatsApp o correo sin que aparezca aquí.</p></div>`;
+      <p class="small mut" style="margin-bottom:0">Después de transferir, sube tu comprobante en "Dinero aportado" para que lo conciliemos.</p></div>`;
   };
   wrap('movimientos', (html, ...a) => { const id = U.currentInvestor(); if (!id || !U.canSeeInvestor(id)) return html; const i = html.indexOf('<div class="card">'); return i < 0 ? html : html.slice(0, i) + U.payInstrCard(id) + html.slice(i); });
 
