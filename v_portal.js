@@ -161,14 +161,32 @@
     const a = access[i.id]; if (a) return a.push ? tag('Activa') + '<div class="small mut">con avisos</div>' : tag('Activa');
     return i.invitedAt ? `<span class="tag warn">Invitado</span>` : i.email ? '<span class="tag">Sin invitar</span>' : '<span class="small mut">Falta correo</span>';
   };
-  const inviteText = (i) => `Hola ${(i.name || '').split(' ')[0]}, ya puedes ver tu inversión en MY CAPITAL desde tu celular: tus aportaciones, tu porcentaje, los avances de la plaza y tus distribuciones.\n\n1. Abre esta liga en Safari: ${APP_URL}\n2. Toca Compartir (el cuadro con la flecha) y luego "Agregar a inicio".\n3. Abre MY CAPITAL desde el ícono y toca "Crear cuenta" con este correo: ${i.email}\n4. Confirma tu correo y activa los avisos.\n\nCualquier duda, aquí estamos.`;
-  U.act('inviteInv', (el) => { U.requireOperate(); const i = Store.get('investors', el.dataset.id);
-    U.form({ title: `Invitar a ${i.name} a la app`, intro: `<p class="small mut">Cuando cree su cuenta con este correo y lo confirme, la app lo liga solo a su expediente: ve únicamente su inversión y sus plazas.</p>`,
-      fields: [{ id: 'email', label: 'Correo del inversionista', type: 'email', value: i.email, required: true, full: true }, { id: 'phone', label: 'Celular (para WhatsApp, 10 dígitos)', value: i.phone, full: true }],
-      submit: 'Guardar y preparar mensaje',
-      onSubmit: async (v) => { i.email = v.email.toLowerCase(); i.phone = v.phone; i.invitedAt = new Date().toISOString(); await Store.put('investors', i); await U.log('Invitó a la app', `${i.name} · ${i.email}`);
-        const txt = inviteText(i); const tel = (v.phone || '').replace(/\D/g, '');
-        setTimeout(() => U.modal(`<h2>Mensaje para ${esc(i.name)}</h2><p class="small mut">Mándale este mensaje junto con el video de instalación.</p><textarea class="inp" id="invTxt" rows="11" readonly>${esc(txt)}</textarea>
-          <div class="row mt" style="justify-content:flex-end"><button class="btn" data-act="copyInvite">Copiar mensaje</button>${tel ? `<a class="btn pri" target="_blank" rel="noopener" href="https://wa.me/${tel.length === 10 ? '52' + tel : tel}?text=${encodeURIComponent(txt)}">Abrir WhatsApp</a>` : ''}<button class="btn ghost" data-act="close">Cerrar</button></div>`), 50); } }); });
+  // Acceso del inversionista: lo crea dirección (el inversionista ya no crea su cuenta).
+  // Usuario = nombre + primer apellido + día de nacimiento, ej. josephattia24. Contraseña temporal; al entrar crea la suya.
+  const cleanTxt = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  U.usernameFor = (name, birth) => { const p = String(name || '').trim().split(/\s+/).filter(Boolean); const d = (String(birth || '').match(/^\d{4}-\d{2}-(\d{2})$/) || [])[1];
+    return p.length && d ? cleanTxt(p[0]) + cleanTxt(p[1] || '') + d : ''; };
+  const welcomeText = (i, user, pass, reset) => `Hola ${(i.name || '').split(' ')[0]}, ${reset ? 'te restablecimos tu acceso a MY CAPITAL.' : 'bienvenido a MY CAPITAL. Ya tienes tu acceso para ver tu inversión desde el celular: tus aportaciones, tu participación, los avances de tu plaza y tus estados de cuenta.'}\n\n1. Abre esta liga: ${APP_URL}\n2. En iPhone toca Compartir y luego "Agregar a inicio" para tenerla como app.\n3. Entra con:\n   Usuario: ${user}\n   Contraseña temporal: ${pass}\n4. La app te pedirá crear tu propia contraseña.\n\nCualquier duda, aquí estamos.`;
+  U.act('createAccess', (el) => { U.requireOperate(); const i = Store.get('investors', el.dataset.id); const reset = !!i.username;
+    U.form({ title: reset ? `Restablecer acceso de ${i.name}` : `Crear acceso para ${i.name}`,
+      intro: reset ? `<p class="small mut">Su usuario sigue siendo <b>${esc(i.username)}</b>. Se genera una contraseña temporal nueva y la anterior deja de servir.</p>`
+        : `<p class="small mut">Se crea su usuario y una contraseña temporal. Al entrar la primera vez, la app le pide crear la suya. Solo verá su inversión y sus plazas.</p>`,
+      fields: [{ id: 'name', label: 'Nombre y apellido', value: i.name, required: true, full: true, help: 'El usuario usa el primer nombre y el primer apellido.' },
+        { id: 'birthDate', label: 'Fecha de nacimiento', type: 'date', value: i.birthDate, required: !reset }, { id: 'phone', label: 'Celular (10 dígitos)', value: i.phone }],
+      submit: reset ? 'Restablecer y preparar mensaje' : 'Crear acceso y preparar mensaje',
+      onSubmit: async (v) => {
+        if (!reset && !U.usernameFor(v.name, v.birthDate)) throw new Error('Falta el nombre o la fecha de nacimiento');
+        Object.assign(i, { name: v.name.trim(), birthDate: v.birthDate, phone: v.phone }); await Store.put('investors', i);
+        const sa = U.SA(); if (!sa || !sa.createAccess) throw new Error('Esto solo funciona en la app publicada');
+        const r = await sa.createAccess(i.id);
+        await U.log(r.reset ? 'Restableció acceso de inversionista' : 'Creó acceso de inversionista', `${i.name} · usuario ${r.username}`);
+        i.username = r.username; await Store.put('investors', i);
+        const txt = welcomeText(i, r.username, r.password, r.reset); const tel = (v.phone || '').replace(/\D/g, '');
+        setTimeout(() => U.modal(`<h2>${r.reset ? 'Acceso restablecido' : 'Acceso creado'}</h2><p>Usuario: <b>${esc(r.username)}</b><br>Contraseña temporal: <b>${esc(r.password)}</b></p>
+          <p class="small mut">La contraseña temporal solo se muestra ahora. Mándale este mensaje; al entrar creará la suya.</p><textarea class="inp" id="invTxt" rows="12" readonly>${esc(txt)}</textarea>
+          <div class="row mt" style="justify-content:flex-end;gap:8px"><button class="btn" data-act="copyInvite">Copiar mensaje</button>${tel ? `<a class="btn pri" target="_blank" rel="noopener" href="https://wa.me/${tel.length === 10 ? '52' + tel : tel}?text=${encodeURIComponent(txt)}">Mandar por WhatsApp</a>` : ''}</div>`), 50);
+      } });
+  });
+  U.act('inviteInv', (el) => U.acts.createAccess(el));
   U.act('copyInvite', async () => { const t = document.getElementById('invTxt'); try { await navigator.clipboard.writeText(t.value); U.toast('Mensaje copiado'); } catch (e) { t.select(); document.execCommand('copy'); U.toast('Mensaje copiado'); } });
 })();

@@ -31,17 +31,18 @@ const paintInstall = () => { const el = document.getElementById('instBox'); if (
   const btn = document.getElementById('instBtn'); if (btn) btn.onclick = async () => { const ev = installEvt; installEvt = null; ev.prompt(); try { await ev.userChoice; } catch (e) {} paintInstall(); }; };
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; paintInstall(); });
 window.addEventListener('appinstalled', () => { installEvt = null; paintInstall(); });
+const USER_DOMAIN = 'inversionista.mycapitalmx.app'; // usuarios creados por dirección (josephattia24 → josephattia24@...)
 const loginScreen = (msg = '', mode = 'login') => new Promise((resolve) => {
   box(`<h2>${mode === 'signup' ? 'Crear cuenta' : mode === 'reset' ? 'Recuperar contraseña' : 'Iniciar sesión'}</h2>
     ${msg ? `<div class="pend" style="margin-top:12px">${esc(msg)}</div>` : ''}
     <form id="authf" style="display:grid;gap:12px;margin-top:16px">
       ${mode === 'signup' ? '<label class="fl"><span>Nombre</span><input class="inp" name="name" autocomplete="name"></label>' : ''}
-      <label class="fl"><span>Correo</span><input class="inp" name="email" type="email" autocomplete="username" required></label>
+      <label class="fl"><span>${mode === 'reset' ? 'Correo' : 'Usuario'}</span><input class="inp" name="email" type="${mode === 'reset' ? 'email' : 'text'}" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" placeholder="${mode === 'reset' ? '' : 'Ej. josephattia24'}" required></label>
       ${mode !== 'reset' ? `<label class="fl"><span>Contraseña</span><input class="inp" name="password" type="password" autocomplete="${mode === 'signup' ? 'new-password' : 'current-password'}" minlength="8" required></label>` : ''}
       <button class="btn pri" id="authgo" style="justify-content:center">${mode === 'signup' ? 'Crear cuenta' : mode === 'reset' ? 'Enviar liga' : 'Entrar'}</button>
     </form>
     <div class="row small" style="margin-top:14px;justify-content:space-between">
-      ${mode !== 'login' ? '<a href="#" data-m="login">Ya tengo cuenta</a>' : '<a href="#" data-m="signup">Crear cuenta</a><a href="#" data-m="reset">Olvidé mi contraseña</a>'}
+      ${mode !== 'login' ? '<a href="#" data-m="login">Volver a entrar</a>' : '<span class="mut">¿Olvidaste tu contraseña? Pídele a tu asesor de MY CAPITAL que te restablezca el acceso.</span>'}
     </div>
     <div id="instBox" class="pend small" style="margin-top:16px"></div>`);
   paintInstall();
@@ -57,17 +58,25 @@ const loginScreen = (msg = '', mode = 'login') => new Promise((resolve) => {
         session = data.session; return resolve(session);
       }
       if (mode === 'reset') { const { error } = await sb.auth.resetPasswordForEmail(f.email.trim(), { redirectTo: back }); if (error) throw error; return loginScreen('Te enviamos una liga a tu correo para cambiar la contraseña.', 'login').then(resolve); }
-      const { data, error } = await sb.auth.signInWithPassword({ email: f.email.trim(), password: f.password });
+      const who = f.email.trim().toLowerCase(); const email = who.includes('@') ? who : `${who.replace(/\s+/g, '')}@${USER_DOMAIN}`;
+      const { data, error } = await sb.auth.signInWithPassword({ email, password: f.password });
       if (error) throw error; session = data.session; resolve(session);
     } catch (err) {
       const m = String(err.message || err);
-      loginScreen(/Invalid login/i.test(m) ? 'Correo o contraseña incorrectos.' : /confirm/i.test(m) ? 'Confirma tu correo antes de entrar.' : m, mode).then(resolve);
+      loginScreen(/Invalid login/i.test(m) ? 'Usuario o contraseña incorrectos.' : /confirm/i.test(m) ? 'Confirma tu correo antes de entrar.' : m, mode).then(resolve);
     }
   });
 });
-const newPassword = () => new Promise((resolve) => {
-  box(`<h2>Nueva contraseña</h2><form id="pwf" style="display:grid;gap:12px;margin-top:16px"><label class="fl"><span>Contraseña nueva</span><input class="inp" name="p" type="password" minlength="8" autocomplete="new-password" required></label><div id="pwe" class="small" style="color:var(--bad)"></div><button class="btn pri" style="justify-content:center">Guardar</button></form>`);
-  $('#pwf').addEventListener('submit', async (e) => { e.preventDefault(); const p = new FormData(e.target).get('p'); const { error } = await sb.auth.updateUser({ password: p }); if (error) $('#pwe').textContent = error.message; else resolve(); });
+const newPassword = (first = false) => new Promise((resolve) => {
+  box(`<h2>${first ? 'Bienvenido a MY CAPITAL' : 'Nueva contraseña'}</h2>${first ? '<p class="mut">Crea tu propia contraseña para entrar de aquí en adelante. Usa al menos 8 caracteres.</p>' : ''}
+    <form id="pwf" style="display:grid;gap:12px;margin-top:16px"><label class="fl"><span>Contraseña nueva</span><input class="inp" name="p" type="password" minlength="8" autocomplete="new-password" required></label>
+    <label class="fl"><span>Repite la contraseña</span><input class="inp" name="p2" type="password" minlength="8" autocomplete="new-password" required></label>
+    <div id="pwe" class="small" style="color:var(--bad)"></div><button class="btn pri" style="justify-content:center">Guardar y entrar</button></form>`);
+  $('#pwf').addEventListener('submit', async (e) => { e.preventDefault(); const fd = new FormData(e.target); const p = fd.get('p');
+    if (p !== fd.get('p2')) { $('#pwe').textContent = 'Las dos contraseñas no coinciden.'; return; }
+    const { data, error } = await sb.auth.updateUser({ password: p, data: { must_change: false } });
+    if (error) { $('#pwe').textContent = /same|different/i.test(error.message) ? 'Usa una contraseña distinta a la temporal.' : error.message; return; }
+    if (data && data.user && session) session.user = data.user; resolve(); });
 });
 /* ---------------- verificación en dos pasos (Supabase MFA, código de 6 dígitos de una app autenticadora) ---------------- */
 const mfa = sb.auth.mfa || null;
@@ -112,6 +121,7 @@ const ready = (async () => {
   if (session && (recovering || /type=(recovery|invite)/.test(location.hash))) { await newPassword(); history.replaceState(null, '', location.pathname); }
   if (!session) session = await loginScreen(linkMsg);
   await mfaGate();
+  if (session && session.user && session.user.user_metadata && session.user.user_metadata.must_change) await newPassword(true);
   for (;;) {
     const { data: p } = await sb.from('profiles').select('*').eq('user_id', session.user.id).maybeSingle();
     profile = p;
@@ -218,6 +228,9 @@ window.MC_STANDALONE = {
   setProfile: async (userId, patch) => { const { error } = await sb.from('profiles').update(patch).eq('user_id', userId); if (error) throw new Error(error.message); },
   signUrl,
   // Avisos al celular: la llave pública la da la función mc-push; la suscripción queda a nombre de la cuenta.
+  createAccess: async (investorId) => { const { data, error } = await sb.functions.invoke('mc-users', { body: { investorId } });
+    if (error) { let m = error.message; try { const b = await error.context.json(); if (b && b.error) m = b.error; } catch (e) {} throw new Error(m); }
+    if (data && data.error) throw new Error(data.error); return data; },
   pushKey: async () => { const { data, error } = await sb.functions.invoke('mc-push', { method: 'GET' }); if (error) throw new Error(error.message); return data.publicKey; },
   savePush: async (sub) => { const { error } = await sb.from('push_subs').upsert({ endpoint: sub.endpoint, p256dh: sub.keys.p256dh, auth: sub.keys.auth, ua: navigator.userAgent.slice(0, 200) }); if (error) throw new Error(error.message); },
 };
