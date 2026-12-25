@@ -175,7 +175,7 @@ body.auth .side,body.auth .top,body.auth .demo,body.auth .mtab{display:none!impo
 
 .loading{display:grid;place-items:center;min-height:60vh;color:var(--ink2);font-size:14px}
 </style>
-<div id="splash" aria-label="Cargando MY CAPITAL"><div class="sp-in"><div class="sp-logo">MY CAPITAL</div><div class="sp-sub">Inversión inmobiliaria</div><div class="sp-bar"><i></i></div></div></div>
+<div id="splash" aria-label="Cargando MY CAPITAL"><div class="sp-in"><div class="sp-logo"><img src="logo-light.png" alt="MY CAPITAL" style="width:220px;height:auto;display:block;margin:0 auto"></div><div class="sp-sub">Inversión inmobiliaria</div><div class="sp-bar"><i></i></div></div></div>
 <style>
 #splash{position:fixed;inset:0;z-index:100;background:#1A293E;display:grid;place-items:center;transition:opacity .25s}
 #splash.out{opacity:0;pointer-events:none}
@@ -217,7 +217,8 @@ table th{font-weight:600;color:var(--ink2)}
 @media(max-width:900px){
  .top h1{font-size:22px}
  .mtab{background:color-mix(in srgb,var(--card) 80%,transparent);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--line);box-shadow:none}
- .tabs button{padding:8px 6px;font-size:13px;min-width:0;white-space:normal;line-height:1.2}
+ .tabs{scrollbar-width:none;-webkit-overflow-scrolling:touch}.tabs::-webkit-scrollbar{display:none}
+ .tabs button{padding:8px 12px;font-size:13px;flex:0 0 auto;white-space:nowrap;line-height:1.2}
  .mtab button.on{color:var(--ink)}
  .mtab button.on .ico{stroke-width:2.4}
  .card{border-radius:18px}
@@ -259,9 +260,12 @@ html .hero .hi{font-size:26px}
 /* Mapa del inversionista: que no se encime sobre la barra de abajo */
 #invMap{position:relative;z-index:0;isolation:isolate}
 #invMap .leaflet-popup-content a{color:#9A6A35}
+
+/* Logo: versión clara en modo oscuro */
+[data-theme=dark] .authbrand img{content:url(logo-light.png)}
 </style>
 <div class="app" id="app">
-  <aside class="side" id="side" aria-label="Navegación"><div class="brand"><span class="bfull">MY CAPITAL<small>Inversión inmobiliaria</small></span><span class="bmin">MC</span></div><nav id="nav"></nav></aside>
+  <aside class="side" id="side" aria-label="Navegación"><div class="brand"><span class="bfull"><img src="logo-light.png" alt="MY CAPITAL" style="width:150px;height:auto;display:block"><small>Inversión inmobiliaria</small></span><span class="bmin"><img src="logo-mark-light.png" alt="MY CAPITAL" style="width:34px;height:auto;display:block;margin:0 auto"></span></div><nav id="nav"></nav></aside>
   <div class="main">
     <div class="top">
       <button class="btn iconbtn menu" id="menuBtn" aria-label="Abrir menú"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
@@ -283,18 +287,18 @@ html .hero .hi{font-size:26px}
 <div class="modal" id="modal" role="dialog" aria-modal="true"><div class="box" id="modalBox"></div></div>
 <div class="toast" id="toast" role="status"></div>
 <script src="vendor/supabase.js"></script>
-<script src="config.js?v=202612241832"></script>
-<script src="backend.js?v=202612241832"></script>
-<script src="engine.js?v=202612241832"></script>
-<script src="suite.js?v=202612241832"></script>
-<script src="seed.js?v=202612241832"></script>
-<script src="data.js?v=202612241832"></script>
-<script src="app.js?v=202612241832"></script>
-<script src="v_inv.js?v=202612241832"></script>
-<script src="v_admin.js?v=202612241832"></script>
-<script src="v_exec.js?v=202612241832"></script>
-<script src="v_portal.js?v=202612241832"></script>
-<script src="v_ops.js?v=202612241832"></script>
-<script src="v_inv2.js?v=202612241832"></script>
+<script src="config.js?v=202612241902"></script>
+<script src="backend.js?v=202612241902"></script>
+<script src="engine.js?v=202612241902"></script>
+<script src="suite.js?v=202612241902"></script>
+<script src="seed.js?v=202612241902"></script>
+<script src="data.js?v=202612241902"></script>
+<script src="app.js?v=202612241902"></script>
+<script src="v_inv.js?v=202612241902"></script>
+<script src="v_admin.js?v=202612241902"></script>
+<script src="v_exec.js?v=202612241902"></script>
+<script src="v_portal.js?v=202612241902"></script>
+<script src="v_ops.js?v=202612241902"></script>
+<script src="v_inv2.js?v=202612241902"></script>
 </body>
 </html>

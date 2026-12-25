@@ -12,7 +12,7 @@ let session = null, profile = null;
 
 /* ---------------- acceso ---------------- */
 const hideSplash = () => { const sp = document.getElementById('splash'); if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 300); } };
-const box = (inner) => { hideSplash(); document.body.classList.add('auth'); $('#view').innerHTML = `<div class="authbox"><div class="authbrand">MY CAPITAL<small>Inversión inmobiliaria</small></div><div class="card">${inner}</div></div>`; };
+const box = (inner) => { hideSplash(); document.body.classList.add('auth'); $('#view').innerHTML = `<div class="authbox"><div class="authbrand"><img src="logo.png" alt="MY CAPITAL" style="width:210px;height:auto;display:block;margin:0 auto"><small>Inversión inmobiliaria</small></div><div class="card">${inner}</div></div>`; };
 /* Instalar la app: en Android, Chrome avisa que se puede instalar (beforeinstallprompt) y aquí se muestra un botón.
    En iPhone no existe ese botón: se explica el paso de Compartir → Agregar a inicio. */
 let installEvt = null;
