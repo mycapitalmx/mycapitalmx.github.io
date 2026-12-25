@@ -29,8 +29,8 @@
         </div></section>
       ${U.novedades(id)}
       <div class="grid g4 mb">
-        ${U.kpi('Capital comprometido', fmt(s.committedC), `${s.projects} proyecto(s)`)}
-        ${U.kpi('Capital aportado', fmt(s.paidC), s.committedC ? pct((s.paidC / s.committedC) * 100, 0) + ' del compromiso' : '')}
+        ${U.kpi('Monto de inversión', fmt(s.committedC), `${s.projects} proyecto(s)`)}
+        ${U.kpi('Capital aportado', fmt(s.paidC), s.committedC ? pct((s.paidC / s.committedC) * 100, 0) + ' de la inversión' : '')}
         ${U.kpi('Plusvalía estimada', s.plusC == null ? fmt(null) : fmt(s.plusC), 'Sobre capital aportado valuado')}
         ${U.kpi('Rendimiento acumulado', pct(s.totalReturnPct), 'Rentas + plusvalía / aportado')}
         ${U.kpi('Última distribución', s.lastReceived ? fmt(s.lastReceived.amountC) : '—', s.lastReceived ? fdate(s.lastReceived.date) + ' · ' + esc(U.projName(s.lastReceived.projectId)) : '')}
@@ -104,7 +104,7 @@
       const tab = plazaTab[pid] || 'resumen'; const back = U.internal() && st.role !== 'inversionista' ? 'proyectos' : 'portafolio';
       const tabs = [['resumen', 'Resumen'], ['inquilinos', 'Inquilinos']];
       const resumen = `${rows.length ? rows.map(({ h, s }) => `<div class="gl-title">Tu participación</div><div class="glist">
-          <div><span>Puntos</span><b>${h.units} de ${p.totalUnits || 100}</b></div><div><span>Comprometido</span><b>${fmt(s.committedC)}</b></div>
+          <div><span>Puntos</span><b>${h.units} de ${p.totalUnits || 100}</b></div><div><span>Monto de inversión</span><b>${fmt(s.committedC)}</b></div>
           <div><span>Aportado</span><b>${fmt(s.paidC)} · ${pct(s.pctPaid, 0)}</b></div><div><span>Pendiente</span><b style="${s.pendingC ? 'color:var(--bad)' : ''}">${fmt(s.pendingC)}</b></div>
           ${s.overdueC ? `<div><span>Vencido</span><b style="color:var(--bad)">${fmt(s.overdueC)}</b></div>` : ''}</div>`).join('') : ''}
         <div class="gl-title">La plaza</div><div class="glist">
@@ -319,7 +319,7 @@
         <div class="grid g2 mt">${r.questions.map(([q, a, s]) => `<div class="card" style="background:var(--soft);border:0"><div class="small mut">${q}</div><div style="font-size:22px;font-weight:700;margin-top:4px">${a}</div><div class="small mut">${s || ''}</div></div>`).join('')}</div>
         <h3 class="mt">Acontecimientos relevantes</h3><ul>${r.events.map((e) => `<li>${esc(e)}</li>`).join('') || '<li class="mut">Sin acontecimientos registrados</li>'}</ul>
         <h3 class="mt">Anexo · Distribuciones del periodo</h3>${U.table([{ h: 'Mes', f: (l) => fper(l.period) }, { h: 'Proyecto', f: (l) => esc(U.projName(l.projectId)) }, { h: 'Derecho', n: 1, f: (l) => pct(l.econPct, 2) }, { h: 'Aprobada', n: 1, f: (l) => fmt(l.netC, 1) }, { h: 'Recibida', n: 1, f: (l) => fmt(MC.distPaymentStatus(l).paidC, 1) }, { h: 'Por recibir', n: 1, f: (l) => fmt(MC.distPaymentStatus(l).pendingC, 1) }], r.lines, { cls: 'stack' })}
-        <h3 class="mt">Anexo · Aportaciones</h3>${U.table([{ h: 'Proyecto', f: (x) => esc(U.projName(x.projectId)) }, { h: 'Comprometido', n: 1, f: (x) => fmt(x.s.committedC) }, { h: 'Aportado', n: 1, f: (x) => fmt(x.s.paidC) }, { h: 'Pendiente', n: 1, f: (x) => fmt(x.s.pendingC) }, { h: 'Vencido', n: 1, f: (x) => fmt(x.s.overdueC) }], r.holdings, { cls: 'stack' })}
+        <h3 class="mt">Anexo · Aportaciones</h3>${U.table([{ h: 'Proyecto', f: (x) => esc(U.projName(x.projectId)) }, { h: 'Monto de inversión', n: 1, f: (x) => fmt(x.s.committedC) }, { h: 'Aportado', n: 1, f: (x) => fmt(x.s.paidC) }, { h: 'Pendiente', n: 1, f: (x) => fmt(x.s.pendingC) }, { h: 'Vencido', n: 1, f: (x) => fmt(x.s.overdueC) }], r.holdings, { cls: 'stack' })}
         <p class="small mut mt">Los importes provienen del motor financiero central: coinciden con el portal, el Excel y el PDF al mismo corte.</p></div>`;
     },
   });
@@ -351,7 +351,7 @@
     await U.xlsx(`Estado de cuenta ${r.name} ${r.label}.xlsx`, [
       { name: 'Resumen', cols: [{ h: 'Concepto', x: (x) => x[0] }, { h: 'Importe MXN', x: (x) => x[1] }], rows: [['Recibido en el periodo', r.raw.recMonth / 100], ['Por recibir', r.raw.pending / 100], ['Por aportar', r.raw.due / 100], ['Rendimiento anual por rentas %', r.raw.yieldPct == null ? 'Pendiente' : +r.raw.yieldPct.toFixed(2)], ['Rentas recibidas acumuladas', r.raw.received / 100]] },
       { name: 'Distribuciones', cols: [{ h: 'Proyecto', x: (l) => U.projName(l.projectId) }, { h: 'Derecho %', x: (l) => l.econPct }, { h: 'Aprobada', x: (l) => l.netC / 100 }, { h: 'Recibida', x: (l) => MC.distPaymentStatus(l).paidC / 100 }, { h: 'Por recibir', x: (l) => MC.distPaymentStatus(l).pendingC / 100 }], rows: r.lines },
-      { name: 'Aportaciones', cols: [{ h: 'Proyecto', x: (x) => U.projName(x.projectId) }, { h: 'Comprometido', x: (x) => x.s.committedC / 100 }, { h: 'Aportado', x: (x) => x.s.paidC / 100 }, { h: 'Pendiente', x: (x) => x.s.pendingC / 100 }, { h: 'Vencido', x: (x) => x.s.overdueC / 100 }], rows: r.holdings }]);
+      { name: 'Aportaciones', cols: [{ h: 'Proyecto', x: (x) => U.projName(x.projectId) }, { h: 'Monto de inversión', x: (x) => x.s.committedC / 100 }, { h: 'Aportado', x: (x) => x.s.paidC / 100 }, { h: 'Pendiente', x: (x) => x.s.pendingC / 100 }, { h: 'Vencido', x: (x) => x.s.overdueC / 100 }], rows: r.holdings }]);
   });
   /* Estado de cuenta en PDF: formato oficial de MY CAPITAL (el que usan los socios en Excel):
      una hoja por plaza con participación, monto de participación, cada abono con su saldo, total abonado y saldo al corte. */
