@@ -314,7 +314,7 @@
           <label class="small mut" style="display:flex;gap:6px;align-items:center">Desde <select class="sel" data-chg="estFrom" style="width:auto">${months.map((m) => opt(from, m)).join('')}</select></label>
           <label class="small mut" style="display:flex;gap:6px;align-items:center">Hasta <select class="sel" data-chg="estTo" style="width:auto">${months.filter((m) => m >= from).map((m) => opt(to, m)).join('')}</select></label>
           ${pids.length > 1 ? `<select class="sel" data-chg="estPid" style="width:auto"><option value="">Todas mis plazas (consolidado)</option>${pids.map((x) => `<option value="${esc(x)}" ${x === pid ? 'selected' : ''}>${esc(U.projName(x))}</option>`).join('')}</select>` : ''}
-          <span class="sp"></span><button class="btn sm" data-act="stmtXlsx" ${dl}>Excel</button><button class="btn sm pri" data-act="stmtPdf" ${dl}>PDF</button></div>
+          <span class="sp"></span><button class="btn sm" data-act="stmtXlsx" ${dl}>Excel</button><button class="btn sm pri" data-act="stmtPdf" ${dl}>PDF</button>${U.internal() ? `<button class="btn sm gold" data-act="stmtWa" data-inv="${esc(id)}" ${dl}>WhatsApp</button>` : ''}</div>
       <div class="card" style="max-width:860px"><div class="row"><div><div style="font:600 22px var(--sans);letter-spacing:.06em">MY CAPITAL</div><div class="small mut">Estado de cuenta · ${esc(stmtLabel(from, to, pid))}</div></div><span class="sp"></span><div class="small mut" style="text-align:right">${esc(r.name)}<br>Corte: ${fdate(r.asOf)}</div></div>
         <div class="grid g2 mt">${r.questions.map(([q, a, s]) => `<div class="card" style="background:var(--soft);border:0"><div class="small mut">${q}</div><div style="font-size:22px;font-weight:700;margin-top:4px">${a}</div><div class="small mut">${s || ''}</div></div>`).join('')}</div>
         <h3 class="mt">Acontecimientos relevantes</h3><ul>${r.events.map((e) => `<li>${esc(e)}</li>`).join('') || '<li class="mut">Sin acontecimientos registrados</li>'}</ul>
@@ -353,23 +353,82 @@
       { name: 'Distribuciones', cols: [{ h: 'Proyecto', x: (l) => U.projName(l.projectId) }, { h: 'Derecho %', x: (l) => l.econPct }, { h: 'Aprobada', x: (l) => l.netC / 100 }, { h: 'Recibida', x: (l) => MC.distPaymentStatus(l).paidC / 100 }, { h: 'Por recibir', x: (l) => MC.distPaymentStatus(l).pendingC / 100 }], rows: r.lines },
       { name: 'Aportaciones', cols: [{ h: 'Proyecto', x: (x) => U.projName(x.projectId) }, { h: 'Comprometido', x: (x) => x.s.committedC / 100 }, { h: 'Aportado', x: (x) => x.s.paidC / 100 }, { h: 'Pendiente', x: (x) => x.s.pendingC / 100 }, { h: 'Vencido', x: (x) => x.s.overdueC / 100 }], rows: r.holdings }]);
   });
-  U.act('stmtPdf', async (el) => {
-    const id = U.currentInvestor(); const r = U.statement(id, ...stmtArgs(el));
+  /* Estado de cuenta en PDF: formato oficial de MY CAPITAL (el que usan los socios en Excel):
+     una hoja por plaza con participación, monto de participación, cada abono con su saldo, total abonado y saldo al corte. */
+  const MESC = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const dCorte = (iso) => { const [y, m, d] = iso.split('-'); return `${d}-${MESC[+m - 1]}-${y}`; };
+  const dMov = (iso) => { const [y, m, d] = String(iso).slice(0, 10).split('-'); return `${d}/${m}/${y}`; };
+  const money = (c) => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // Abonos conciliados que se aplicaron a esta participación, hasta la fecha de corte.
+  U.capitalMoves = (h, asOf) => {
+    const insts = new Set(Store.where('installments', (i) => i.holdingId === h.id).map((i) => i.id)); const byPay = new Map();
+    Store.where('allocations', (a) => insts.has(a.installmentId)).forEach((a) => byPay.set(a.paymentId, (byPay.get(a.paymentId) || 0) + a.amountC));
+    return [...byPay].map(([pid, amt]) => ({ p: Store.get('payments', pid), amountC: amt })).filter((x) => x.p && x.p.status === 'conciliado' && String(x.p.date).slice(0, 10) <= asOf)
+      .map((x) => ({ date: String(x.p.date).slice(0, 10), amountC: x.amountC, concept: 'Abono' })).sort((a, b) => a.date.localeCompare(b.date));
+  };
+  U.statementPdf = async (id, from, to, pid) => {
     await U.loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
-    await U.loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js');
-    const doc = new window.jspdf.jsPDF({ unit: 'pt', format: 'letter' }); const W = doc.internal.pageSize.getWidth();
-    doc.setFillColor(26, 41, 62); doc.rect(0, 0, W, 90, 'F'); doc.setTextColor(255); doc.setFont('times', 'bold'); doc.setFontSize(22); doc.text('MY CAPITAL', 40, 50);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.text(`Estado de cuenta · ${r.label}`, 40, 70); doc.text(r.name, W - 40, 50, { align: 'right' }); doc.text('Corte: ' + fdate(r.asOf), W - 40, 70, { align: 'right' });
-    const qs = [['¿Cuánto recibí en el periodo?', U.fmtPlain(r.raw.recMonth)], ['¿Cuánto me falta por recibir?', U.fmtPlain(r.raw.pending)], ['¿Cuánto debo aportar?', U.fmtPlain(r.raw.due)], ['¿Cómo está funcionando mi inversión?', r.raw.yieldPct == null ? 'Pendiente' : r.raw.yieldPct.toFixed(1) + '% anual por rentas']];
-    qs.forEach(([q, a], i) => { const x = 40 + (i % 2) * ((W - 80) / 2 + 6), y = 120 + Math.floor(i / 2) * 86; doc.setFillColor(241, 236, 228); doc.roundedRect(x, y, (W - 80) / 2 - 6, 74, 8, 8, 'F'); doc.setTextColor(96); doc.setFontSize(10); doc.text(q, x + 14, y + 24); doc.setTextColor(26, 41, 62); doc.setFontSize(18); doc.setFont('helvetica', 'bold'); doc.text(a, x + 14, y + 52); doc.setFont('helvetica', 'normal'); });
-    doc.setTextColor(26, 41, 62); doc.setFontSize(13); doc.text('Acontecimientos relevantes', 40, 318); doc.setFontSize(10); doc.setTextColor(60);
-    (r.events.length ? r.events : ['Sin acontecimientos registrados']).slice(0, 8).forEach((e, i) => doc.text('• ' + e, 44, 338 + i * 16, { maxWidth: W - 90 }));
-    doc.addPage(); doc.setTextColor(26, 41, 62); doc.setFontSize(13); doc.text('Anexo · Distribuciones', 40, 50);
-    doc.autoTable({ startY: 62, head: [['Mes', 'Proyecto', 'Derecho', 'Aprobada', 'Recibida', 'Por recibir']], body: r.lines.map((l) => [fper(l.period), U.projName(l.projectId), l.econPct.toFixed(2) + '%', U.fmtPlain(l.netC), U.fmtPlain(MC.distPaymentStatus(l).paidC), U.fmtPlain(MC.distPaymentStatus(l).pendingC)]), headStyles: { fillColor: [26, 41, 62] }, columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } } });
-    doc.text('Anexo · Aportaciones', 40, doc.lastAutoTable.finalY + 30);
-    doc.autoTable({ startY: doc.lastAutoTable.finalY + 42, head: [['Proyecto', 'Comprometido', 'Aportado', 'Pendiente', 'Vencido']], body: r.holdings.map((x) => [U.projName(x.projectId), U.fmtPlain(x.s.committedC), U.fmtPlain(x.s.paidC), U.fmtPlain(x.s.pendingC), U.fmtPlain(x.s.overdueC)]), headStyles: { fillColor: [26, 41, 62] }, columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } } });
-    doc.setFontSize(8); doc.setTextColor(120); doc.text('Cifras del motor financiero central de MY CAPITAL. Proyecciones no garantizadas.', 40, doc.internal.pageSize.getHeight() - 30);
-    await U.download(`Estado de cuenta ${r.name} ${r.label}.pdf`, doc.output('blob'));
+    const iv = Store.get('investors', id); const today = MC.today();
+    const [ty, tm] = to.split('-').map(Number); const endOfTo = MC.fmtD(new Date(ty, tm, 0)); const asOf = endOfTo < today ? endOfTo : today;
+    const hs = K.holdingsOf(id).filter((h) => (!pid || h.projectId === pid) && ['formalizada', 'reservada'].includes(h.status));
+    if (!hs.length) throw new Error('Este inversionista no tiene participaciones en esa plaza');
+    const doc = new window.jspdf.jsPDF({ unit: 'pt', format: 'letter', orientation: 'landscape' });
+    const NAVY = [19, 41, 75], GOLD = [181, 137, 62], DARK = [13, 46, 66], ZEBRA = [238, 242, 245], L = 47, R = 730;
+    hs.forEach((h, n) => {
+      if (n) doc.addPage();
+      const p = Store.get('projects', h.projectId) || {}; const s = K.hsum(h); const total = p.totalUnits || 0;
+      const pctv = total ? (h.units / total) * 100 : 0; const pctTxt = (Math.round(pctv * 100) / 100).toString() + '%';
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(21); doc.setTextColor(...NAVY); doc.text('ESTADO DE CUENTA', L, 106);
+      doc.setFillColor(...GOLD); doc.rect(L - 2, 142, R - L + 2, 8, 'F');
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(30, 30, 30); doc.text('FECHA DE CORTE', L, 166); doc.text(dCorte(asOf), R, 166, { align: 'right' });
+      const cols = [[L, 'INVERSIONISTA', iv.name], [262, 'PROYECTO', p.name || ''], [418, 'PARTICIPACIÓN', pctTxt], [575, 'MONTO DE PARTICIPACIÓN', money(s.committedC)]];
+      cols.forEach(([x, k, v]) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(...GOLD); doc.text(k, x, 209); doc.setTextColor(...NAVY); const mw = x === L ? 200 : 138; let fs = 13; while (fs > 9 && doc.getStringUnitWidth(String(v)) * fs > mw) fs -= 0.5; doc.setFontSize(fs); doc.text(String(v), x, 236); });
+      let y = 272; doc.setFillColor(...NAVY); doc.rect(L - 2, y, R - L + 2, 30, 'F');
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(255, 255, 255);
+      [['CONCEPTO', 153], ['FECHA', 339], ['MONTO DEL MOVIMIENTO', 496], ['SALDO', 650]].forEach(([t, x]) => doc.text(t, x, y + 19, { align: 'center' }));
+      y += 30; const moves = U.capitalMoves(h, asOf); let bal = s.committedC; const RH = 22.5;
+      const rows = Math.max(8, moves.length);
+      for (let i = 0; i < rows; i++) {
+        if (y + RH > 500) { doc.addPage(); y = 60; }
+        if (i % 2 === 1) { doc.setFillColor(...ZEBRA); doc.rect(L - 2, y, R - L + 2, RH, 'F'); }
+        const m = moves[i];
+        if (m) { bal -= m.amountC; doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(30, 30, 30);
+          doc.text(m.concept, L, y + 15); doc.text(dMov(m.date), 417, y + 15, { align: 'right' }); doc.text(money(m.amountC), 572, y + 15, { align: 'right' }); doc.text(money(bal), R - 1, y + 15, { align: 'right' }); }
+        y += RH;
+      }
+      y += 24; if (y > 520) { doc.addPage(); y = 60; }
+      const paid = MC.sum(moves, (m) => m.amountC);
+      doc.setFillColor(...DARK); doc.rect(L - 2, y, R - L + 2, 25, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(255, 255, 255);
+      doc.text('TOTAL ABONADO', L, y + 16); doc.text(money(paid), R - 1, y + 16, { align: 'right' }); y += 25;
+      doc.setFillColor(...GOLD); doc.rect(L - 2, y, R - L + 2, 25, 'F'); doc.setFont('helvetica', 'normal');
+      doc.text('SALDO AL CORTE', L, y + 16); doc.text(money(s.committedC - paid), R - 1, y + 16, { align: 'right' }); y += 25;
+      doc.setFontSize(8); doc.setTextColor(110, 118, 130); doc.text('Importes en MXN  |  Información confidencial', L, y + 16);
+    });
+    const label = hs.length === 1 ? (Store.get('projects', hs[0].projectId) || {}).name : 'Consolidado';
+    return { blob: doc.output('blob'), name: `Estado de cuenta ${iv.name} ${label} ${dCorte(asOf)}.pdf`, investor: iv, asOf };
+  };
+  U.act('stmtPdf', async (el) => {
+    const id = U.currentInvestor(); const [from, to, pid] = stmtArgs(el);
+    try { const r = await U.statementPdf(id, from, to, pid); await U.download(r.name, r.blob); } catch (e) { U.toast(e.message); }
+  });
+  // Enviar el estado de cuenta por WhatsApp: en el celular abre "Compartir" con el PDF ya adjunto (eliges el chat);
+  // en computadora baja el PDF y abre el chat del inversionista para que lo arrastres.
+  const waPhone = (t) => { let d = String(t || '').replace(/\D/g, ''); if (d.length === 10) d = '52' + d; return d.length >= 11 ? d : ''; };
+  U.act('stmtWa', async (el) => {
+    if (!U.internal()) return;
+    const id = el.dataset.inv || U.currentInvestor(); const last = MC.addMonths(MC.today(), -1).slice(0, 7);
+    const from = el.dataset.p || last, to = el.dataset.to || MC.today().slice(0, 7), pid = el.dataset.pid || '';
+    let r; try { r = await U.statementPdf(id, from, to, pid); } catch (e) { return U.toast(e.message); }
+    const first = (r.investor.name || '').split(' ')[0]; const text = `Hola ${first}, te compartimos tu estado de cuenta de MY CAPITAL con corte al ${dCorte(r.asOf)}. También lo puedes consultar cuando quieras en tu app: https://mycapitalmx.github.io/`;
+    const file = new File([r.blob], r.name, { type: 'application/pdf' });
+    await U.log('Envió estado de cuenta por WhatsApp', `${r.investor.name} · corte ${dCorte(r.asOf)}`);
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], text, title: r.name }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    await U.download(r.name, r.blob);
+    const ph = waPhone(r.investor.phone);
+    window.open(`https://wa.me/${ph}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+    U.toast(ph ? 'Se bajó el PDF y se abrió su chat: adjúntalo ahí.' : 'Se bajó el PDF. Este inversionista no tiene celular capturado: elige el chat en WhatsApp.');
   });
 
   /* ---------- Solicitudes ---------- */
