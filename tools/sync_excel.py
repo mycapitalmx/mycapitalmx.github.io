@@ -21,7 +21,6 @@ import openpyxl
 
 SRC = 'Excel BALANCE VITANT (sincronización automática)'
 PID = 'p_vitant'
-INV, SUF = '\u00a7INV\u00a7', '\u00a7S\u00a7'  # marcas que la base reemplaza por el inversionista
 
 
 def C(x):
@@ -46,10 +45,7 @@ def eom(ym):
 def main(xlsx, out):
     wb = openpyxl.load_workbook(xlsx, data_only=True)
     R, PL, DT = wb['RESUMEN'], wb['PLANES DE PAGO'], wb['DETALLE']
-    recs = []
-
-    def add(col, rec, inv=None):
-        recs.append({'col': 'mc_' + col, 'id': rec['id'], 'data': rec, **({'inv': inv} if inv else {})})
+    invs = []
 
     # Depósitos de inversionistas (DETALLE, columnas A-D)
     deps = []
@@ -75,12 +71,9 @@ def main(xlsx, out):
         if abs(sum(x['amount'] for x in mine) - paid) > 0.01:
             raise SystemExit(f'Fila {r}: los depósitos de {raw} en DETALLE no suman lo pagado en RESUMEN')
         first = min([x['date'] for x in mine if x['date']], default='2026-10-12')
-        hid = 'h_vit_' + SUF
-        add('holdings', {'id': hid, 'investorId': INV, 'projectId': PID, 'units': units, 'pricePerUnitC': price,
-                         'status': 'formalizada', 'date': first, 'plan': 'Excel'}, raw)
         insts = []
         if paid:
-            insts.append({'kind': 'Aportaciones realizadas', 'due': first, 'amountC': C(paid)})
+            insts.append(['Aportaciones realizadas', first, C(paid), False])
         prow = next((rr for rr in range(3, 40) if PL.cell(rr, 2).value and str(PL.cell(rr, 2).value).strip() == raw), None)
         plan = [(months[i], (PL.cell(prow, 6 + i).value or 0) if prow else 0) for i in range(8)]
         diff = PL.cell(prow, 15).value if prow else 0
@@ -90,33 +83,25 @@ def main(xlsx, out):
             if not amt:
                 continue
             if skip > 0:
-                s = min(skip, amt)
-                skip -= s
-                amt -= s
+                s_ = min(skip, amt)
+                skip -= s_
+                amt -= s_
             amt = min(amt, left)
             if amt > 0:
-                insts.append({'kind': 'Aportación ' + ym, 'due': eom(ym), 'amountC': C(amt)})
+                insts.append(['Aportación ' + ym, eom(ym), C(amt), False])
                 left -= amt
         if left > 0.005:
-            insts.append({'kind': 'Por definir calendario', 'due': '2027-01-31', 'amountC': C(left), 'toDefine': True})
-        if sum(i['amountC'] for i in insts) != C(inv):
+            insts.append(['Por definir calendario', '2027-01-31', C(left), True])
+        if sum(i[2] for i in insts) != C(inv):
             raise SystemExit(f'Fila {r}: el calendario de {raw} no cuadra con su monto')
-        for k, i in enumerate(insts):
-            i.update({'id': f'{hid}_{k}', 'holdingId': hid, 'investorId': INV})
-            i.setdefault('toDefine', None)
-            add('installments', i, raw)
-        for j, x in enumerate(mine):
-            pid = f'pay_vit_{SUF}_{j}'
-            add('payments', {'id': pid, 'investorId': INV, 'date': x['date'], 'amountC': C(x['amount']), 'status': 'conciliado',
-                             'ref': 'Depósito al fideicomiso', 'source': SRC, 'note': x['mark'] or ''}, raw)
-            add('allocations', {'id': 'al_' + pid, 'paymentId': pid, 'installmentId': insts[0]['id'], 'amountC': C(x['amount']),
-                                'investorId': INV}, raw)
+        invs.append({'inv': raw, 'units': units, 'price': price, 'date': first, 'insts': insts,
+                     'pays': [[x['date'], C(x['amount']), x['mark'] or ''] for x in mine]})
         tot_inv += inv
         tot_paid += paid
 
     # Gastos pagados (DETALLE, columnas F-I). Los de "Cambio" llevan nombres de inversionistas: se guardan genéricos.
     CAT = {'ABOGADOS Y EXTRAS': 'Abogados y extras', 'BANCREA': 'Fiduciario Bancrea', 'CAMBIO': 'Cambio', 'PROPIEDAD': 'Pago de la propiedad'}
-    last, tot_ex = None, 0
+    last, tot_ex, exps = None, 0, []
     for r in range(4, DT.max_row + 1):
         amt, dt, con, det = DT.cell(r, 6).value, DT.cell(r, 7).value, DT.cell(r, 8).value, DT.cell(r, 9).value
         if not amt:
@@ -127,17 +112,12 @@ def main(xlsx, out):
         tot_ex += amt
         desc = ('Anticipo de 10% del precio' if con == 'PROPIEDAD' else 'Conversión de aportación en dólares' if con == 'CAMBIO'
                 else str(det or '').strip().capitalize())
-        add('expenses', {'id': f'ex_vit_{r}', 'projectId': PID, 'date': dd, 'category': CAT.get(con, con.title() or 'Otro'), 'kind': 'adquisicion',
-                         'supplier': 'Bancrea' if con == 'BANCREA' else ('Vendedor' if con == 'PROPIEDAD' else ''), 'desc': desc, 'amountC': C(amt),
-                         'ivaC': 0, 'status': 'Pagado', 'approvedBy': 'excel', 'preparedBy': 'excel', 'intercompany': False, 'budgetMonthlyC': 0, 'source': SRC})
+        exps.append([r, dd, CAT.get(con, con.title() or 'Otro'), 'Bancrea' if con == 'BANCREA' else ('Vendedor' if con == 'PROPIEDAD' else ''), desc, C(amt)])
 
-    payload = {'source': SRC, 'records': recs}
+    payload = {'source': SRC, 'project': PID, 'investors': invs, 'expenses': exps}
     sql = "select public.mc_sync_excel('" + json.dumps(payload, ensure_ascii=False).replace("'", "''") + "'::jsonb);\n"
     open(out, 'w').write(sql)
-    counts = {}
-    for x in recs:
-        counts[x['col']] = counts.get(x['col'], 0) + 1
-    print(json.dumps({'registros': counts, 'comprometido': round(tot_inv, 2), 'pagado': round(tot_paid, 2), 'gastos': round(tot_ex, 2)}, ensure_ascii=False))
+    print(json.dumps({'inversionistas': len(invs), 'depositos': sum(len(i['pays']) for i in invs), 'gastos_n': len(exps), 'bytes': len(sql), 'comprometido': round(tot_inv, 2), 'pagado': round(tot_paid, 2), 'gastos': round(tot_ex, 2)}, ensure_ascii=False))
 
 
 if __name__ == '__main__':
