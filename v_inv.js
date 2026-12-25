@@ -99,9 +99,10 @@
       const rows = hs.map((h) => ({ h, s: K.hsum(h) }));
       const lines = K.distsOf(id).filter((l) => l.projectId === pid).sort((a, b) => b.period.localeCompare(a.period));
       const map = `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=16/${p.lat}/${p.lng}`;
-      // Ficha al estilo iPhone: foto arriba, título grande y tres pestañas (Resumen / Inquilinos / Números).
+      // Ficha al estilo iPhone: foto arriba, título grande y dos pestañas (Resumen / Inquilinos).
+      // Los números internos de la plaza (precio de compra, capital total, saldos, gastos) NO se muestran al inversionista.
       const tab = plazaTab[pid] || 'resumen'; const back = U.internal() && st.role !== 'inversionista' ? 'proyectos' : 'portafolio';
-      const tabs = [['resumen', 'Resumen'], ['inquilinos', 'Inquilinos'], ['numeros', 'Números']];
+      const tabs = [['resumen', 'Resumen'], ['inquilinos', 'Inquilinos']];
       const resumen = `${rows.length ? rows.map(({ h, s }) => `<div class="gl-title">Tu participación</div><div class="glist">
           <div><span>Puntos</span><b>${h.units} de ${p.totalUnits || 100}</b></div><div><span>Comprometido</span><b>${fmt(s.committedC)}</b></div>
           <div><span>Aportado</span><b>${fmt(s.paidC)} · ${pct(s.pctPaid, 0)}</b></div><div><span>Pendiente</span><b style="${s.pendingC ? 'color:var(--bad)' : ''}">${fmt(s.pendingC)}</b></div>
@@ -116,14 +117,13 @@
       const sorted = leases.slice().sort((a, b) => b.rentC - a.rentC);
       const inquilinos = `<div class="gl-title">${leases.length} inquilino(s) · ${fmt(rr.monthlyC)} al mes</div><div class="glist">${sorted.map((l) => `<div class="tenant"><span class="ini">${esc((l.tenant || '?').slice(0, 1))}</span>
           <span style="flex:1;min-width:0"><b style="font-weight:600">${esc(l.tenant)}</b><div class="small mut">${(l.areaM2 || 0).toLocaleString('es-MX')} m² · vence ${fdate(l.end)}${l.forcedEnd ? ` · forzoso ${fdate(l.forcedEnd)}` : ''}</div></span><b>${fmt(l.rentC)}</b></div>`).join('') || '<div class="mut">Sin contratos registrados.</div>'}</div>`;
-      const numeros = `${U.plazaNumbers(pid)}${U.expensesForInv(pid)}`;
       return `<div class="row mb" style="justify-content:flex-end">${U.investorPicker()}</div>
       <div class="phero">${U.propArt(p).replace('<svg ', '<svg preserveAspectRatio="xMidYMid slice" ')}<button class="back" data-go="${back}" aria-label="Regresar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button></div>
       <div class="psheet">
         <div style="padding:0 4px 14px"><h2>${esc(p.name)}</h2><div class="row" style="gap:8px;margin-top:6px">${tag(p.status)}<span class="mut">${esc(p.city || '')}</span><span class="sp"></span><a class="small" href="${esc(map)}" target="_blank" rel="noopener">Ver en mapa ↗</a></div>
           ${p.desc ? `<p class="mut" style="margin:10px 0 0">${esc(p.desc)}</p>` : ''}</div>
         <div class="tabs mb" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-act="plazaTab" data-p="${esc(pid)}" data-k="${k}">${l}</button>`).join('')}</div>
-        ${tab === 'resumen' ? resumen : tab === 'inquilinos' ? inquilinos : numeros}
+        ${tab === 'inquilinos' ? inquilinos : resumen}
       </div>`;
     },
   });
