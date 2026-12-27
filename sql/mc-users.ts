@@ -1,7 +1,7 @@
 // MY CAPITAL · función "mc-users" (Supabase Edge Function, con "Verify JWT" ENCENDIDO).
 // La usan los directores desde la app para crear o restablecer el acceso de un inversionista.
-// - Usuario = nombre + primer apellido + día de nacimiento (2 dígitos), sin acentos ni espacios. Ej.: josephattia24
-// - Contraseña temporal aleatoria; al entrar por primera vez la app le pide crear la suya.
+// - Usuario = inicial del nombre + primer apellido + día de nacimiento (2 dígitos), sin acentos ni espacios. Ej.: jattia24
+// - Contraseña inicial = fecha de nacimiento (ddmmaaaa); al entrar por primera vez la app le pide crear la suya.
 // - El inversionista ya no crea su propia cuenta: los registros abiertos están apagados.
 // Solo responde a usuarios con perfil de dirección o administración (se valida aquí, con su sesión).
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -17,13 +17,12 @@ function baseUsername(name: string, birth: string) {
   const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
   const day = (String(birth || "").match(/^\d{4}-\d{2}-(\d{2})$/) || [])[1];
   if (!parts.length || !day) return null;
-  return clean(parts[0]) + clean(parts[1] || "") + day;
+  return clean(parts[0]).slice(0, 1) + clean(parts[1] || "") + day;
 }
-function tempPassword() {
-  const abc = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
-  const b = crypto.getRandomValues(new Uint8Array(10));
-  const s = Array.from(b, (x) => abc[x % abc.length]).join("");
-  return s.slice(0, 5) + "-" + s.slice(5);
+// Contraseña inicial = fecha de nacimiento en 8 números (díamesaño), ej. 24041999. Al entrar la app obliga a cambiarla.
+function birthPassword(birth: string) {
+  const m = String(birth || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? m[3] + m[2] + m[1] : null;
 }
 
 Deno.serve(async (req) => {
@@ -43,7 +42,8 @@ Deno.serve(async (req) => {
     // ¿Ya tiene acceso? Se restablece la contraseña y se conserva su usuario.
     const { data: prof } = await admin.from("profiles").select("user_id,email,roles").eq("investor_id", investorId).limit(1).maybeSingle();
     if (prof && (prof.roles || []).some((r: string) => r !== "inversionista")) return json({ error: "Esta persona también es director: su acceso se maneja aparte, no desde aquí" }, 400);
-    const password = tempPassword();
+    const password = birthPassword(inv.birthDate);
+    if (!password) return json({ error: "Falta la fecha de nacimiento del inversionista" }, 400);
     if (prof) {
       const { data: u } = await admin.auth.admin.getUserById(prof.user_id);
       const username = (u?.user?.user_metadata?.username) || inv.username || String(prof.email || "").split("@")[0];

@@ -31,13 +31,13 @@ const paintInstall = () => { const el = document.getElementById('instBox'); if (
   const btn = document.getElementById('instBtn'); if (btn) btn.onclick = async () => { const ev = installEvt; installEvt = null; ev.prompt(); try { await ev.userChoice; } catch (e) {} paintInstall(); }; };
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; paintInstall(); });
 window.addEventListener('appinstalled', () => { installEvt = null; paintInstall(); });
-const USER_DOMAIN = 'inversionista.mycapitalmx.app'; // usuarios creados por dirección (josephattia24 → josephattia24@...)
+const USER_DOMAIN = 'inversionista.mycapitalmx.app'; // usuarios creados por dirección (jattia24 → jattia24@...)
 const loginScreen = (msg = '', mode = 'login') => new Promise((resolve) => {
   box(`<h2>${mode === 'signup' ? 'Crear cuenta' : mode === 'reset' ? 'Recuperar contraseña' : 'Iniciar sesión'}</h2>
     ${msg ? `<div class="pend" style="margin-top:12px">${esc(msg)}</div>` : ''}
     <form id="authf" style="display:grid;gap:12px;margin-top:16px">
       ${mode === 'signup' ? '<label class="fl"><span>Nombre</span><input class="inp" name="name" autocomplete="name"></label>' : ''}
-      <label class="fl"><span>${mode === 'reset' ? 'Correo' : 'Usuario'}</span><input class="inp" name="email" type="${mode === 'reset' ? 'email' : 'text'}" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" placeholder="${mode === 'reset' ? '' : 'Ej. josephattia24'}" required></label>
+      <label class="fl"><span>${mode === 'reset' ? 'Correo' : 'Usuario'}</span><input class="inp" name="email" type="${mode === 'reset' ? 'email' : 'text'}" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" placeholder="${mode === 'reset' ? '' : 'Ej. jattia24'}" required></label>
       ${mode !== 'reset' ? `<label class="fl"><span>Contraseña</span><input class="inp" name="password" type="password" autocomplete="${mode === 'signup' ? 'new-password' : 'current-password'}" minlength="8" required></label>` : ''}
       <button class="btn pri" id="authgo" style="justify-content:center">${mode === 'signup' ? 'Crear cuenta' : mode === 'reset' ? 'Enviar liga' : 'Entrar'}</button>
     </form>
@@ -75,7 +75,7 @@ const newPassword = (first = false) => new Promise((resolve) => {
   $('#pwf').addEventListener('submit', async (e) => { e.preventDefault(); const fd = new FormData(e.target); const p = fd.get('p');
     if (p !== fd.get('p2')) { $('#pwe').textContent = 'Las dos contraseñas no coinciden.'; return; }
     const { data, error } = await sb.auth.updateUser({ password: p, data: { must_change: false } });
-    if (error) { $('#pwe').textContent = /same|different/i.test(error.message) ? 'Usa una contraseña distinta a la temporal.' : error.message; return; }
+    if (error) { $('#pwe').textContent = /same|different/i.test(error.message) ? 'Usa una contraseña distinta a tu fecha de nacimiento.' : error.message; return; }
     if (data && data.user && session) session.user = data.user; resolve(); });
 });
 /* ---------------- verificación en dos pasos (Supabase MFA, código de 6 dígitos de una app autenticadora) ---------------- */
