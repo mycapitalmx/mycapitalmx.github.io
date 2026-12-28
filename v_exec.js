@@ -227,7 +227,7 @@
         return R(`En ${o.name}: 3 puntos = ${U.fmtPlain(cap)}; al ${o.projectedYieldPct}% proyectado serían ${U.fmtPlain(MC.monthlyIncomeC(cap, o.projectedYieldPct))} mensuales antes de impuestos (estimación, no garantía).`, 'oportunidades'); }
       if (/reinvierto/.test(n)) return R('Usa el simulador: compara reinvertir 0% vs 100% de tus rentas con tus datos.', 'simulador');
     }
-    if (st.role === 'inversionista') return R('Solo puedo responder sobre tu propia información. Prueba con una de las preguntas sugeridas.');
+    if (st.role === 'inversionista') return { ...R('Solo puedo responder sobre tu propia información. Prueba con una de las preguntas sugeridas.'), miss: 1 };
     if (/vencidas/.test(n)) { const o = K.openInstallments().filter((r) => r.status === 'Vencido'); return R(o.length ? o.map((r) => `${r.investorName}: ${U.fmtPlain(r.balanceC)} (${U.projName(r.projectId)}, ${MC.daysBetween(r.due, MC.today())} días)`).join('\n') : 'Nadie tiene aportaciones vencidas.', 'aportaciones'); }
     if (/cobrar este mes/.test(n)) { const rents = MC.sum(Store.all('projects'), (p) => K.rentRoll(p.id).monthlyC); const ym = MC.today().slice(0, 7); const contrib = MC.sum(K.openInstallments().filter((r) => r.due.slice(0, 7) <= ym), (r) => r.balanceC); return R(`Rentas base del mes: ${U.fmtPlain(rents)} (+ mantenimiento e IVA). Aportaciones por cobrar hasta fin de mes (incluye vencidas): ${U.fmtPlain(contrib)}.`, 'admin'); }
     if (/contratos vencen|seis meses/.test(n)) { const l = Store.where('leases', (l) => MC.daysBetween(MC.today(), l.end) <= 182 && MC.daysBetween(MC.today(), l.end) >= 0); return R(l.length ? l.map((x) => `${x.tenant} (${U.projName(x.propertyId)}): ${fdate(x.end)}`).join('\n') : 'Ningún contrato vence en los próximos seis meses.', 'contratos'); }
@@ -241,21 +241,28 @@
     if (/sin identificar/.test(n)) { const l = Store.where('banktx', (b) => b.status === 'Sin identificar'); return R(l.length ? l.map((b) => `${fdate(b.date)} · ${b.desc} · ${U.fmtPlain(b.amountC)}`).join('\n') : 'No hay depósitos sin identificar (importa el estado de cuenta en Conciliación).', 'conciliacion'); }
     if (/interesados|nueva oportunidad/.test(n)) { const l = Store.where('crm', (c) => !['Sin interés actualmente'].includes(c.status) && c.capacityC >= C(2e6)).sort((a, b) => b.capacityC - a.capacityC); return R(l.map((c) => `${c.name}: capacidad ${U.fmtPlain(c.capacityC, false)} · ${c.status} · prefiere ${c.preferences}`).join('\n'), 'crm'); }
     if (/plaza monterrey|enviamos/.test(n)) return R('Consulta el CRM con el filtro "Enviados"; cada prospecto muestra a qué proyectos se le envió información y si respondió.', 'crm');
-    return R('Todavía no sé responder esa pregunta con datos verificables. Prueba una de las sugeridas. (No invento cifras.)');
+    return { ...R('Todavía no sé responder esa pregunta con datos verificables. Prueba una de las sugeridas. (No invento cifras.)'), miss: 1 };
   }
   U.view('asistente', {
     title: 'Asistente',
     render() {
       const qs = st.role === 'inversionista' ? INV_Q : ADM_Q.concat(INV_Q.slice(0, 3));
       return `<div class="card" style="max-width:860px"><h3>Asistente MY CAPITAL <span class="small mut">Solo consulta · usa el motor financiero · no ejecuta pagos ni modifica operaciones</span></h3>
-        <div class="chat" id="chat">${chat.map((m) => `<div class="msg ${m.me ? 'me' : ''}">${esc(m.text).replace(/\n/g, '<br>')}${m.meta ? `<div class="small" style="opacity:.7;margin-top:6px">${esc(m.meta)}${m.go ? ` · <a href="#${m.go}" data-go="${m.go}">ver detalle</a>` : ''}</div>` : ''}</div>`).join('') || '<p class="mut">Pregunta lo que necesites sobre tu información autorizada.</p>'}</div>
-        <div class="row mt">${qs.map((q) => `<button class="chip" data-act="ask" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
-        <form class="row mt" id="askf"><input class="inp" id="askq" placeholder="Escribe tu pregunta" style="flex:1"><button class="btn pri">Preguntar</button></form>
-        <p class="small mut mt">Versión 1: reconoce las preguntas del documento maestro. La conexión con un modelo de IA (Claude) para preguntas libres está preparada para la etapa 3, siempre limitada a datos autorizados.</p></div>`;
+        <div class="chat" id="chat">${chat.map((m) => `<div class="msg ${m.me ? 'me' : ''}">${esc(m.text).replace(/\n/g, '<br>')}${m.warn ? `<div class="small" style="color:var(--bad);margin-top:6px">${esc(m.warn)}</div>` : ''}${m.meta ? `<div class="small" style="opacity:.7;margin-top:6px">${esc(m.meta)}${m.go ? ` · <a href="#${m.go}" data-go="${m.go}">ver detalle</a>` : ''}</div>` : ''}</div>`).join('') || '<p class="mut">Pregunta lo que necesites sobre tu información autorizada.</p>'}</div>
+        <form class="row mt" id="askf"><input class="inp" id="askq" placeholder="Pregunta lo que quieras" style="flex:1"><button class="btn pri">Preguntar</button></form>
+        <div class="row mt aichips">${qs.map((q) => `<button class="chip" data-act="ask" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+        <p class="small mut mt">Las preguntas sugeridas se calculan exacto con el motor financiero. Las demás las contesta la IA (Claude) solo con los datos que tú puedes ver, y cada cifra se revisa contra esos datos.</p></div>`;
     },
     bind() { document.getElementById('askf').addEventListener('submit', (e) => { e.preventDefault(); const v = document.getElementById('askq').value.trim(); if (!v) return; document.getElementById('askq').blur(); ask(v); }); },
   });
-  const ask = (q) => { chat.push({ me: 1, text: q }); chat.push(answer(q)); chat = chat.slice(-20); U.render(); };
+  const ask = async (q) => {
+    chat.push({ me: 1, text: q }); const a = answer(q);
+    if (!a.miss || !U.aiAsk) { chat.push(a); chat = chat.slice(-20); U.render(); return; }
+    const wait = { text: 'Revisando tus datos…', meta: '' }; chat.push(wait); U.render();
+    try { const r = await U.aiAsk(q, chat.filter((m) => m !== wait).slice(-9, -1)); Object.assign(wait, r); }
+    catch (e) { Object.assign(wait, { text: a.text, meta: `${a.meta} · IA no disponible: ${e.message}` }); }
+    chat = chat.slice(-20); U.render();
+  };
   U.act('ask', (el) => ask(el.dataset.q));
 
   /* ---------- Portal de socios ---------- */

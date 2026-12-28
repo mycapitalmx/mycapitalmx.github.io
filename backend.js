@@ -231,6 +231,10 @@ window.MC_STANDALONE = {
   createAccess: async (investorId) => { const { data, error } = await sb.functions.invoke('mc-users', { body: { investorId } });
     if (error) { let m = error.message; try { const b = await error.context.json(); if (b && b.error) m = b.error; } catch (e) {} throw new Error(m); }
     if (data && data.error) throw new Error(data.error); return data; },
+  // Asistente con IA: manda la pregunta y los datos que este usuario ya puede ver; la función mc-ask llama a Claude.
+  ask: async (body) => { const { data, error } = await sb.functions.invoke('mc-ask', { body });
+    if (error) { let m = error.message; try { const b = await error.context.json(); if (b && b.error) m = b.error; } catch (e) {} throw new Error(m); }
+    if (data && data.error) throw new Error(data.error); return data; },
   pushKey: async () => { const { data, error } = await sb.functions.invoke('mc-push', { method: 'GET' }); if (error) throw new Error(error.message); return data.publicKey; },
   savePush: async (sub) => { const { error } = await sb.from('push_subs').upsert({ endpoint: sub.endpoint, p256dh: sub.keys.p256dh, auth: sub.keys.auth, ua: navigator.userAgent.slice(0, 200) }); if (error) throw new Error(error.message); },
 };
