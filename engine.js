@@ -554,5 +554,38 @@
     return { count: due.length, onTime, late, pctOnTime: due.length ? (onTime / due.length) * 100 : null, avgDaysLate: avg, owedC: rows.reduce((s, r) => s + r.s.balanceC, 0) };
   };
 
+
+  /* ---------- Presentaciones de plazas: números de la propuesta ----------
+     Todo en centavos enteros. Mismo método que las presentaciones de MY CAPITAL:
+     renta anual con IVA = (renta + mantenimiento) × 12 × 1.16; fee de administración = % de esa renta anual;
+     NOI = renta anual con IVA − gastos anuales con IVA − fee. CAP = NOI ÷ total del proyecto. */
+  MC.presUnitMaintC = (u) => (u.maintMode === 'pct' ? Math.round((u.rentC || 0) * (+u.maintPct || 0) / 100) : Math.round(u.maintC || 0));
+  MC.presCalc = (p, today) => {
+    today = today || MC.today(); const [ty, tm] = today.split('-').map(Number);
+    const units = p.units || []; const rented = units.filter((u) => !u.vacant);
+    const rentC = sum(rented, (u) => Math.round(u.rentC || 0)); const maintC = sum(rented, (u) => MC.presUnitMaintC(u));
+    const ivaBaseC = sum(rented.filter((u) => u.iva !== false), (u) => Math.round(u.rentC || 0) + MC.presUnitMaintC(u)); const noIvaC = rentC + maintC - ivaBaseC;
+    const monthC = rentC + maintC; const monthIvaC = ivaBaseC + Math.round(ivaBaseC * 0.16) + noIvaC;
+    const annualC = monthC * 12; const annualIvaC = Math.round(ivaBaseC * 12 * 1.16) + noIvaC * 12;
+    const feePct = p.feeOn === false ? 0 : (p.feePct == null || p.feePct === '' ? 3 : +p.feePct); const feeC = Math.round(annualIvaC * feePct / 100);
+    const annualExpC = Math.round(p.annualExpC || 0); const noiC = annualIvaC - annualExpC - feeC;
+    const c = p.costs || {}; const costRows = [['Costo de la propiedad', c.priceC], ['ISAI, notario, abogados y fideicomiso', c.closingC], ['IVA estimado', c.ivaC], ['Corredor', c.brokerC], ...((c.others || []).map((o) => [o.label, o.amountC]))].filter((r) => Math.round(r[1] || 0));
+    const totalC = sum(costRows, (r) => Math.round(r[1] || 0)); const capPct = totalC ? (noiC / totalC) * 100 : null;
+    const m2 = (u) => +u.m2 || 0; const totalM2 = units.reduce((s, u) => s + m2(u), 0); const rentedM2 = rented.reduce((s, u) => s + m2(u), 0);
+    const left = (u) => { const m = String(u.end || '').match(/^(\d{4})-(\d{2})/); if (!m) return null; return Math.max(0, (+m[1] - ty) * 12 + (+m[2] - tm)); };
+    const withEnd = rented.filter((u) => left(u) != null && u.rentC); const wRent = sum(withEnd, (u) => Math.round(u.rentC));
+    const waltYears = wRent ? withEnd.reduce((s, u) => s + u.rentC * left(u), 0) / wRent / 12 : null;
+    const byTenant = {}; rented.forEach((u) => { const k = (u.tenant || '').trim() || '—'; byTenant[k] = (byTenant[k] || 0) + Math.round(u.rentC || 0); });
+    const top = Object.entries(byTenant).sort((a, b) => b[1] - a[1])[0] || null;
+    const exp12 = rented.filter((u) => left(u) != null && left(u) <= 12);
+    const tickets = (p.tickets || []).filter((x) => +x > 0).map((pct) => ({ pct: +pct, amountC: Math.round(totalC * pct / 100), monthlyC: Math.round(noiC * pct / 100 / 12) }));
+    return { units: units.length, rentedUnits: rented.length, vacantUnits: units.length - rented.length, tenants: Object.keys(byTenant).filter((k) => k !== '—').length,
+      rentC, maintC, monthC, monthIvaC, annualC, annualIvaC, feePct, feeC, annualExpC, noiC, costRows, totalC, capPct,
+      totalM2, rentedM2, occupancyPct: totalM2 ? (rentedM2 / totalM2) * 100 : (units.length ? (rented.length / units.length) * 100 : null),
+      waltYears, topTenant: top ? { name: top[0], rentC: top[1], pct: rentC ? (top[1] / rentC) * 100 : 0 } : null,
+      expiring12: { count: exp12.length, rentC: sum(exp12, (u) => Math.round(u.rentC || 0)), pct: rentC ? (sum(exp12, (u) => Math.round(u.rentC || 0)) / rentC) * 100 : 0 },
+      pricePerM2C: (u) => (m2(u) ? Math.round((u.rentC || 0) / m2(u)) : null), monthsLeft: left, tickets };
+  };
+
   if (typeof module !== 'undefined' && module.exports) module.exports = MC; else root.MC = MC;
 })(typeof self !== 'undefined' ? self : this);

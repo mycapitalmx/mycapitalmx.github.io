@@ -95,3 +95,10 @@ Next.js + TypeScript + PostgreSQL (Supabase) con Row Level Security por titular/
 - Migración 003 aplicada en producción y función mc-push publicada (avisos al celular, alta automática por correo, el inversionista ve contratos, gastos y avances de sus plazas).
 - Fase 1 del portal de socios: cobranza de rentas (v_ops.js), calendario, etapas LOI/levantamiento/escrituración, verificación en dos pasos.
 - Etapa 1 del portal del inversionista (v_inv2.js): mapa de inversiones (Leaflet + OpenStreetMap, ubicación desde liga de Google Maps), rentas cobradas por mes/año separadas de la plusvalía, estado de cuenta por rango de meses y por plaza o consolidado, simulador en pesos por oportunidad, "Me interesa" con monto tentativo (alerta en el tablero y en Oportunidades), instrucciones de pago por plaza, documentos de la plaza por categoría (se guardan como updates kind='documento' con assetId).
+
+## v0.10 · Presentaciones (dic-2026)
+- Nueva sección "Presentaciones" (Dirección y Comercial; editan dirección y administración). Colección `mc_pres`, solo interna: el inversionista no la lee.
+- Tipos: plaza comercial, local comercial, oficinas, por construir (BTS). Locales uno por recuadro o pegados desde Excel (reconoce un rent roll con encabezados y "Contrato: Ene 2026 – Dic 2027").
+- Números en MC.presCalc (centavos): renta anual con IVA = (renta + mant.) × 12 × 1.16; fee de administración opcional (3% por omisión) sobre esa renta; NOI = renta anual c/IVA − gastos c/IVA − fee; CAP = NOI ÷ total. Cuadra al centavo con las corridas de presentaciones anteriores (la prueba usa datos ficticios: el repositorio es público).
+- Fotos: se arreglan en el navegador al subirlas (bordes, niveles, balance, nitidez, peso) y se guarda la original; punto de enfoque, girar y enderezar a mano. Planos en PDF se convierten a imagen (pdf.js).
+- Diapositivas 16:9 con estilo MY CAPITAL (Montserrat, azul marino y cobre). PDF con html2canvas + jsPDF; WhatsApp con compartir del iPhone. Mapa con OpenStreetMap y QR a Google Maps y a la app.

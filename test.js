@@ -135,4 +135,23 @@ t('Cobranza de rentas: vencimiento, gracia, penalización, pagos parciales y pun
   const p = MC.punctuality(rows); assert.strictEqual(p.count, 3); assert.strictEqual(p.onTime, 1); assert.ok(Math.abs(p.avgDaysLate - 10) < 1e-9); assert.strictEqual(p.owedC, 1400);
 });
 
+
+t('Presentaciones: renta, IVA, fee de administración, NOI, CAP y tickets (datos ficticios)', () => {
+  const p = { units: [
+      { tenant: 'Tienda A', label: '1-3', m2: 120, rentC: 10000000, maintC: 1000000, end: '2028-12' },
+      { tenant: 'Café B', label: '4', m2: 40, rentC: 5000050, maintMode: 'pct', maintPct: 10, end: '2027-12' },
+      { vacant: true, label: '5', m2: 30 },
+      { tenant: 'Consultorio D', label: '6', m2: 25, rentC: 2000000, iva: false, end: '2027-06' }],
+    feeOn: true, feePct: 2.5, annualExpC: 3000000, costs: { priceC: 500000000, closingC: 30000000, ivaC: 8000000 }, tickets: [5, 10] };
+  const r = MC.presCalc(p, '2026-12-29');
+  assert.strictEqual(MC.presUnitMaintC(p.units[1]), 500005);
+  assert.strictEqual(r.monthC, 18500055); assert.strictEqual(r.monthIvaC, 21140064); assert.strictEqual(r.annualIvaC, 253680766);
+  assert.strictEqual(r.feeC, 6342019); assert.strictEqual(r.noiC, 244338747); assert.strictEqual(r.totalC, 538000000);
+  assert.strictEqual(r.tickets[1].amountC, 53800000); assert.strictEqual(r.tickets[1].monthlyC, 2036156);
+  assert.strictEqual(r.vacantUnits, 1); assert.strictEqual(r.tenants, 3); assert.ok(Math.abs(r.occupancyPct - (185 / 215) * 100) < 1e-9);
+  assert.ok(Math.abs(r.waltYears - 312000600 / 17000050 / 12) < 1e-9); assert.strictEqual(r.topTenant.name, 'Tienda A');
+  const sinFee = MC.presCalc({ ...p, feeOn: false }, '2026-12-29'); assert.strictEqual(sinFee.feeC, 0); assert.strictEqual(sinFee.noiC, 253680766 - 3000000);
+  const tresPct = MC.presCalc({ units: [{ tenant: 'X', rentC: 33900000 }] }, '2026-12-29'); assert.strictEqual(tresPct.feePct, 3); assert.strictEqual(tresPct.feeC, Math.round(33900000 * 12 * 1.16 * 0.03));
+});
+
 console.log(`\n${n} pruebas OK`);
