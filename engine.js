@@ -567,9 +567,15 @@
     const ivaBaseC = sum(rented.filter((u) => u.iva !== false), (u) => Math.round(u.rentC || 0) + MC.presUnitMaintC(u)); const noIvaC = rentC + maintC - ivaBaseC;
     const monthC = rentC + maintC; const monthIvaC = ivaBaseC + Math.round(ivaBaseC * 0.16) + noIvaC;
     const annualC = monthC * 12; const annualIvaC = Math.round(ivaBaseC * 12 * 1.16) + noIvaC * 12;
-    const feePct = p.feeOn === false ? 0 : (p.feePct == null || p.feePct === '' ? 3 : +p.feePct); const feeC = Math.round(annualIvaC * feePct / 100);
-    const annualExpC = Math.round(p.annualExpC || 0); const noiC = annualIvaC - annualExpC - feeC;
-    const c = p.costs || {}; const costRows = [['Costo de la propiedad', c.priceC], ['ISAI, notario, abogados y fideicomiso', c.closingC], ['IVA estimado', c.ivaC], ['Corredor', c.brokerC], ...((c.others || []).map((o) => [o.label, o.amountC]))].filter((r) => Math.round(r[1] || 0));
+    // Fee de administración: % de la renta anual con IVA (3% por omisión) o un monto fijo al año.
+    const feeAmt = p.feeOn !== false && p.feeMode === 'amt'; const feePct = p.feeOn === false || feeAmt ? 0 : (p.feePct == null || p.feePct === '' ? 3 : +p.feePct);
+    const feeC = feeAmt ? Math.round(p.feeAmtC || 0) : Math.round(annualIvaC * feePct / 100);
+    // Gastos anuales que aplican (cada uno se prende o apaga). Compatibilidad: antes era un solo monto annualExpC.
+    const expRows = []; const ex = p.exp;
+    if (ex) [['maint', 'Mantenimiento c/IVA'], ['predial', 'Predial'], ['otros', null]].forEach(([k, l]) => { const e = ex[k]; if (e && e.on !== false && Math.round(e.c || 0)) expRows.push([k === 'otros' ? (e.label || 'Otros gastos') : l, Math.round(e.c)]); });
+    else if (Math.round(p.annualExpC || 0)) expRows.push(['Gastos y predial c/IVA', Math.round(p.annualExpC)]);
+    const annualExpC = sum(expRows, (r) => r[1]); const noiC = annualIvaC - annualExpC - feeC;
+    const c = p.costs || {}; const costRows = [['Costo de la propiedad', c.priceC], ['ISAI, notaría y fideicomiso', c.closingC], ['IVA estimado', c.ivaC], ['Corredor', c.brokerC], ...((c.others || []).map((o) => [o.label, o.amountC]))].filter((r) => Math.round(r[1] || 0));
     const totalC = sum(costRows, (r) => Math.round(r[1] || 0)); const capPct = totalC ? (noiC / totalC) * 100 : null;
     const m2 = (u) => +u.m2 || 0; const totalM2 = units.reduce((s, u) => s + m2(u), 0); const rentedM2 = rented.reduce((s, u) => s + m2(u), 0);
     const left = (u) => { const m = String(u.end || '').match(/^(\d{4})-(\d{2})/); if (!m) return null; return Math.max(0, (+m[1] - ty) * 12 + (+m[2] - tm)); };
@@ -580,7 +586,7 @@
     const exp12 = rented.filter((u) => left(u) != null && left(u) <= 12);
     const tickets = (p.tickets || []).filter((x) => +x > 0).map((pct) => ({ pct: +pct, amountC: Math.round(totalC * pct / 100), monthlyC: Math.round(noiC * pct / 100 / 12) }));
     return { units: units.length, rentedUnits: rented.length, vacantUnits: units.length - rented.length, tenants: Object.keys(byTenant).filter((k) => k !== '—').length,
-      rentC, maintC, monthC, monthIvaC, annualC, annualIvaC, feePct, feeC, annualExpC, noiC, costRows, totalC, capPct,
+      rentC, maintC, monthC, monthIvaC, annualC, annualIvaC, feePct, feeAmt, feeC, expRows, annualExpC, noiC, costRows, totalC, capPct,
       totalM2, rentedM2, occupancyPct: totalM2 ? (rentedM2 / totalM2) * 100 : (units.length ? (rented.length / units.length) * 100 : null),
       waltYears, topTenant: top ? { name: top[0], rentC: top[1], pct: rentC ? (top[1] / rentC) * 100 : 0 } : null,
       expiring12: { count: exp12.length, rentC: sum(exp12, (u) => Math.round(u.rentC || 0)), pct: rentC ? (sum(exp12, (u) => Math.round(u.rentC || 0)) / rentC) * 100 : 0 },

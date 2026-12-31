@@ -151,6 +151,8 @@ t('Presentaciones: renta, IVA, fee de administración, NOI, CAP y tickets (datos
   assert.strictEqual(r.vacantUnits, 1); assert.strictEqual(r.tenants, 3); assert.ok(Math.abs(r.occupancyPct - (185 / 215) * 100) < 1e-9);
   assert.ok(Math.abs(r.waltYears - 312000600 / 17000050 / 12) < 1e-9); assert.strictEqual(r.topTenant.name, 'Tienda A');
   const sinFee = MC.presCalc({ ...p, feeOn: false }, '2026-12-29'); assert.strictEqual(sinFee.feeC, 0); assert.strictEqual(sinFee.noiC, 253680766 - 3000000);
+  const gastos = MC.presCalc({ ...p, exp: { maint: { c: 1200000 }, predial: { on: true, c: 450000 }, otros: { on: false, label: 'Seguro', c: 999 } }, feeMode: 'amt', feeAmtC: 2000000 }, '2026-12-29');
+  assert.deepStrictEqual(gastos.expRows, [['Mantenimiento c/IVA', 1200000], ['Predial', 450000]]); assert.strictEqual(gastos.feeC, 2000000); assert.strictEqual(gastos.noiC, 253680766 - 1650000 - 2000000);
   const tresPct = MC.presCalc({ units: [{ tenant: 'X', rentC: 33900000 }] }, '2026-12-29'); assert.strictEqual(tresPct.feePct, 3); assert.strictEqual(tresPct.feeC, Math.round(33900000 * 12 * 1.16 * 0.03));
 });
 
