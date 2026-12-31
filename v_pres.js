@@ -105,7 +105,7 @@
     // 2 · Quiénes somos
     const ph2 = gal[0] || cov;
     out.push(`<div class="sl" style="padding:56px 64px;display:flex;gap:44px;align-items:center">${mark}<div style="flex:1;display:flex;flex-direction:column;gap:16px">${kick('¿Quiénes somos?')}
-      <h2 style="font-size:32px">Invertimos juntos en inmuebles que generan renta</h2><p class="pp" style="white-space:pre-line">${esc(tx(p, 'about'))}</p></div>
+      <h2 style="font-size:32px">Cada mes, ${({ local: 'el local', oficinas: 'el edificio', bts: 'el inmueble' })[p.kind] || 'la plaza'} te recuerda por qué invertiste.</h2><p class="pp" style="white-space:pre-line">${esc(tx(p, 'about'))}</p></div>
       ${ph2 ? img(ph2, 'width:330px;height:400px;border-radius:16px;flex:none') : ''}</div>`);
     // 3 · Proyecto / resumen
     if (single(p)) {
