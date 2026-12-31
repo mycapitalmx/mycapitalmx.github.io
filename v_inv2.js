@@ -19,7 +19,19 @@
     if ((m = s.match(/^(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)$/))) return ok(m[1], m[2]);
     return null;
   };
-  const gmaps = (p) => (p.lat != null && p.lng != null ? `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}` : p.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.address + ' ' + (p.city || ''))}` : '');
+  // Ubica un lugar: primero busca coordenadas en lo pegado; si es liga corta (maps.app.goo.gl) o solo texto,
+  // busca la dirección en OpenStreetMap con el texto pegado o con la dirección capturada. Devuelve {lat,lng,approx} o null.
+  U.isShortMaps = (s) => /maps\.app\.goo\.gl|goo\.gl\/maps/i.test(String(s || ''));
+  U.locate = async (pasted, address) => {
+    const g = U.parseMapsUrl(pasted); if (g) return { ...g, approx: false };
+    const txt = String(pasted || '').replace(/https?:\/\/\S+/g, ' ').replace(/\s+/g, ' ').trim();
+    for (const q of [txt, String(address || '').trim()].filter((x) => x && /[a-záéíóúñ]{3}/i.test(x))) {
+      try { const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=mx&accept-language=es&q=${encodeURIComponent(q)}`).then((x) => x.json());
+        if (r && r.length) return { lat: +r[0].lat, lng: +r[0].lon, approx: true }; } catch (e) { /* sin conexión al buscador */ }
+    }
+    return null;
+  };
+  const gmaps = (p) => (p.mapsUrl ? p.mapsUrl : p.lat != null && p.lng != null ? `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}` : p.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.address + ' ' + (p.city || ''))}` : '');
 
   /* ---------- Mapa de inversiones (en Mi portafolio) ---------- */
   const mapCard = (id) => {

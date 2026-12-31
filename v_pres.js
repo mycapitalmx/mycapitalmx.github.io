@@ -221,7 +221,7 @@
       body = `<div class="card"><h3>¿Qué estamos comprando?</h3><div class="grid g4 mb kindsel">${KINDS.map(([k, l]) => `<button class="btn ${p.kind === k ? 'pri' : ''}" data-act="presKind" data-k="${k}" ${dis}>${l}</button>`).join('')}</div>
         <div class="grid g2">${fl('Nombre', inp('name', p.name, 'Nombre de la plaza'))}${fl('Ciudad', inp('city', p.city, 'Ciudad'))}${fl('Zona o colonia', inp('zone', p.zone, 'Colonia'))}${fl('Dirección', inp('address', p.address, 'Calle y número'))}
         ${fl(`Liga de Google Maps ${p.lat != null ? '<span style="color:var(--ok)">· ubicada</span>' : ''}`, inp('mapsUrl', p.mapsUrl, 'Pega aquí la liga'), true)}
-        ${p.lat == null && (p.address || p.zone || p.city) && can ? `<div style="grid-column:1/-1"><button class="btn sm" data-act="presGeo">Ubicar con la dirección</button> <span class="small mut">Si la liga es corta (maps.app.goo.gl) no trae la ubicación; con esto la busco por la dirección.</span></div>` : ''}
+        ${p.lat == null && (p.address || p.zone || p.city) && can ? `<div style="grid-column:1/-1"><button class="btn sm" data-act="presGeo">Ubicar con la dirección</button> <span class="small mut">Busco el punto con la dirección que escribiste.</span></div>` : ''}
         ${single(p) ? fl(p.kind === 'bts' ? 'Superficies (una por línea, ej. "Terreno: 2,000 m²")' : 'Superficies extra (opcional, una por línea)', `<textarea class="inp" data-chg="pf" data-k="surfaces" rows="4" ${dis}>${esc(p.surfaces || '')}</textarea>`, true) : ''}</div>
         <div class="row mt" style="gap:12px;background:var(--bg2,#F7F3EC);border-radius:12px;padding:12px;flex-wrap:wrap">${fl('Cajones de estacionamiento', inp('parking', p.parking, 'Número'))}<label class="row small" style="gap:8px"><input type="checkbox" data-chg="pf" data-k="showParking" ${p.showParking ? 'checked' : ''} ${dis} style="width:20px;height:20px">Que lo vea el inversionista</label></div></div>`;
     } else if (ps.tab === 'locales') {
@@ -276,13 +276,15 @@
     if (el.type === 'checkbox') v = el.checked; else if (el.dataset.money) v = toCents(el.value); else if (el.dataset.num) v = el.value === '' ? 0 : +String(el.value).replace(',', '.'); else v = el.value.trim();
     if (k === 'tickets') v = String(v).split(/[,\s;]+/).map((x) => +x.replace('%', '')).filter((x) => x > 0 && x <= 100);
     const path = k.split('.'); let o = p; for (const s of path.slice(0, -1)) o = o[s] = o[s] || {}; o[path[path.length - 1]] = v;
-    if (k === 'mapsUrl') { const g = v ? U.parseMapsUrl(v) : null; if (g) { p.lat = g.lat; p.lng = g.lng; } else if (!v) { p.lat = p.lng = null; } else U.toast('Esa liga no trae la ubicación. Usa "Ubicar con la dirección" o copia la liga larga del navegador.'); }
+    if (k === 'mapsUrl') { if (!v) { p.lat = p.lng = null; } else { const link = (v.match(/https?:\/\/\S+/) || [])[0]; p.mapsUrl = link || v;
+      const g = await U.locate(v, [p.address, p.zone, p.city].filter(Boolean).join(', ')); if (g) { p.lat = g.lat; p.lng = g.lng; if (g.approx) U.toast('Ubiqué la plaza por su dirección (aproximado). Revisa el mapa en la diapositiva de ubicación.'); }
+      else U.toast('Guardé la liga (el QR sí funciona). Para el mapa escribe la dirección y toca "Ubicar con la dirección".'); } }
     await save(p);
   });
   U.act('presGeo', async () => {
     U.requireOperate(); const p = cur(); const q = [p.address, p.zone, p.city, 'México'].filter(Boolean).join(', ');
     try { const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=mx&q=${encodeURIComponent(q)}`).then((x) => x.json());
-      if (!r.length) return U.toast('No encontré esa dirección. Pega la liga larga de Google Maps.', true);
+      if (!r.length) return U.toast('No encontré esa dirección. Escríbela más completa (calle, número, colonia) o pega las coordenadas.', true);
       p.lat = +r[0].lat; p.lng = +r[0].lon; await save(p, 'ubicación'); U.toast('Ubicada. Revisa el mapa en la diapositiva de ubicación.'); } catch (e) { U.toast('No se pudo buscar la dirección ahora.', true); }
   });
   U.act('presMore', () => { const p = cur(); U.modal(`<h2>${esc(p.name || 'Presentación')}</h2><div class="list">
