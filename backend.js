@@ -196,6 +196,9 @@ const assets = {
     return { id: path, url: '/_blob/' + path, sizeBytes: blob.size, contentType: blob.type }; },
   list: async () => ({ assets: [], usage: {} }),
   delete: async (id) => { await sb.storage.from('mycapital').remove([id]); },
+  // Fotos de oportunidades publicadas en mycapital.com.mx (carpeta pública "web"; solo dirección y administración suben).
+  webUpload: async (path, blob) => { const { error } = await sb.storage.from('web').upload(path, blob, { contentType: blob.type || 'image/jpeg', upsert: true });
+    if (error) throw new Error(error.message); return sb.storage.from('web').getPublicUrl(path).data.publicUrl; },
 };
 // Ligas a archivos firmadas al momento (válidas 1 hora); nada queda público.
 const signUrl = async (path) => { const { data, error } = await sb.storage.from('mycapital').createSignedUrl(path, 3600); if (error) throw error; return data.signedUrl; };
